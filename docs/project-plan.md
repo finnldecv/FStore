@@ -1,0 +1,144 @@
+# FStore — Production-Readiness Plan
+
+## Context
+I reviewed the whole repo (.NET 10 microservices, React 19, YARP, RabbitMQ/MassTransit 8.5, MediatR 11).
+FStore is meant to be a **real production app**, deployed with **Docker Compose on a VPS**. Today the checkout
+saga can't complete, Basket and Order have no auth, and the server trusts prices sent by the client.
+
+Decisions from the user:
+- Catalog reserves stock.
+- Auth is enforced at both the gateway and the services.
+- Payment stays a mock behind an `IPaymentGateway` interface.
+- Sessions use a refresh token in an httpOnly cookie.
+- Delivery is phased, one commit per phase. Each phase must build and pass tests before the next starts.
+
+Stay on MassTransit 8.x and MediatR 11.x (v9 and v13+ are commercially licensed).
+
+### Key review findings (verified)
+- Nothing publishes `OrderConfirmedEvent`, so Payment never runs and orders stay `Pending`.
+- Basket and Payment register consumers with `typeof(Program).Assembly`, but the consumers live in `*.Application`. So they are never registered.
+- Payment has no EF migrations.
+- The uncommitted gateway change reads the `Jwt:*` section, but config supplies `JwtSettings:*`, so the gateway crashes at startup. It also makes the catalog require auth.
+- `docker-compose.yml` basket-api uses `ConnectionStrings_BasketDb` (needs `__`).
+- `appsettings.Development.json` JWT key in Identity isn't valid Base64.
+- Basket and Order are open to anyone (IDOR): any caller can act on any userId.
+- Prices are set by the client.
+- The JWT key, SA password and admin password are committed.
+- `ExceptionMiddleware` leaks exception chains. Auth handlers throw a generic `Exception`, which becomes a 500.
+- No outbox or idempotency.
+- The README claims stock reservation and restore-cart compensation that don't exist.
+
+---
+
+## Step 0: Save this plan to the repo (first action after approval)
+- Write this plan's full content to `docs/project-plan.md`. The `docs/` folder doesn't exist yet, so create it.
+- Then **stop** and let the user review it before starting Phase 1.
+
+## Phase 1: Checkout works end to end
+New saga: Basket publishes `BasketCheckoutEvent`. Order creates a Pending order and publishes `OrderCreatedEvent`.
+**Catalog** reserves stock and publishes `StockReservedEvent` or `StockReservationFailedEvent`. Order consumes
+`StockReservedEvent`, sets the status to `StockReserved` and publishes `OrderConfirmedEvent`. Payment publishes
+`PaymentProcessedEvent`. Order then sets `Paid`/`Confirmed`, or `Cancelled` and publishes `OrderCancelledEvent`.
+Catalog consumes `OrderCancelledEvent` and releases the stock. Basket consumes it and restores the cart.
+
+- `BuildingBlocks/FStore.EventBus/Events/`:
+  - add `StockReservedEvent`;
+  - add `Items` to `OrderCancelledEvent` (needed to release stock and restore the cart);
+  - rename the file `OrderCancelEvent.cs` to `OrderCancelledEvent.cs`.
+- Catalog:
+  - add `Consumers/OrderCreatedConsumer` (reserves stock in one transaction, all items or none);
+  - add `Consumers/OrderCancelledConsumer` (releases stock);
+  - add `Product.ReserveStock/ReleaseStock` domain methods;
+  - add a `rowversion` concurrency token on Product, with a migration.
+- Order:
+  - add a `StockReservedConsumer`;
+  - extend `OrderStatus` with `StockReserved` and `Paid`;
+  - make `PaymentProcessedConsumer` tolerate statuses it has already handled;
+  - add `Items` when publishing the cancel event in `CancelOrderCommandHandler`.
+- Basket: add `Consumers/OrderCancelledConsumer` to restore the cart. Payment: add the initial EF migration.
+- Fix consumer registration in all services: `x.AddConsumers(typeof(<Application>.DependencyInjection).Assembly)`.
+- Config fixes:
+  - compose `ConnectionStrings__BasketDb` / `__RabbitMq`;
+  - Order and Payment get JWT and RabbitMQ env vars where needed;
+  - Identity dev key becomes valid Base64;
+  - resolve the gateway `Jwt` vs `JwtSettings` mismatch: standardise on **`Jwt:{Issuer,Audience,SigningKeyBase64,AccessTokenMinutes}`** everywhere (Identity `JwtOptions.SectionName`, Catalog, CI env, compose).
+- Gateway route policies: identity is `anonymous`. Catalog GET is anonymous, so split the route: `catalog-read-route` (GET, anonymous) and `catalog-write-route` (`AdminOnly`). Basket and order use `Authenticated`.
+
+## Phase 2: Security
+- **Shared auth in BuildingBlocks**: add `FStore.Common/Auth/JwtAuthenticationExtensions.AddFStoreJwtAuth(config)`,
+  with options validation copied from Identity `Program.cs`. Use it in the gateway, Catalog, Basket, Order and Payment.
+  Delete the duplicated code in Catalog `Program.cs` and the gateway `Program.cs`.
+- **Basket and Order take the user ID from the token**:
+  - add `[Authorize]` on `BasketController` and `OrdersController`;
+  - add an `ICurrentUser` helper that reads the `sub` claim;
+  - routes become `/api/basket` (me) and `/api/orders/mine`;
+  - `GetById` and `Cancel` check ownership (or the Admin role);
+  - drop `UserId` from the command bodies.
+  Frontend `api/basket.ts` and `api/order.ts` change to match.
+- **Server-side pricing**:
+  - basket input becomes `{productId, quantity}` only;
+  - Basket fetches the name, price and stock from Catalog (a typed HttpClient to `GET /api/products/{id}`, with a short Redis cache) when items are added or the basket is updated, and again at checkout;
+  - `ProductPriceChangedConsumer` keeps cached carts in sync.
+- **Secrets**:
+  - remove the keys and passwords from every `appsettings*.json`, using placeholders plus `dotnet user-secrets` for local dev;
+  - compose reads everything from `.env`, and `.env.example` lists every variable;
+  - `.gitignore` covers `.env`;
+  - the admin seed requires `AdminSettings` outside the Testing environment (fail fast instead of `null!`).
+  - **Manual step for the user:** rotate the JWT key, SA password, and admin password. Explicitly change the existing admin account's password: setting `AdminSettings:Password` only sets the password when the account is first created and does not update an existing account. The old values stay in git history, so optionally purge them with git-filter-repo.
+- **Errors**:
+  - `ExceptionMiddleware` returns RFC 7807 ProblemDetails, generic for 500s, and logs the full detail on the server;
+  - add an `UnauthorizedException` (401) and a `ConflictException` (409) to `FStore.Common/Exceptions`;
+  - Login throws 401, and Register throws `AppException` (400).
+- **Refresh tokens (Identity)**:
+  - add a `RefreshToken` entity (hashed, rotating, with reuse detection) and a migration;
+  - Login sets an httpOnly, Secure, SameSite=Strict cookie scoped to `/identity/api/auth`;
+  - add `POST /refresh` and `POST /logout`;
+  - the access token is returned in the body and kept **in memory** on the frontend.
+  - Frontend: `AuthContext` keeps the token in state, a silent refresh runs on load, and the axios 401 interceptor tries one refresh and queues requests while it runs. Remove the localStorage usage. CORS is already `AllowCredentials`.
+- Gateway: rate limiting (`AddRateLimiter`) on `/identity/api/auth/*`. Add security headers in `nginx.conf`.
+
+## Phase 3: Reliability and shared code
+- **Transactional outbox**:
+  - use `MassTransit.EntityFrameworkCore` 8.x: `AddEntityFrameworkOutbox<TDbContext>` with SQL Server and `UseBusOutbox()` in Catalog, Order and Payment;
+  - add `UseEntityFrameworkOutbox<TDbContext>()` to each relevant receive endpoint, using that service's DbContext, to enable consumer inbox deduplication and transactional consumer publications; `UseBusOutbox()` covers application-side publishing;
+  - add the outbox tables via migrations;
+  - the receive-endpoint outbox middleware provides inbox deduplication by MessageId.
+  - Basket stays on Redis, so reorder checkout: publish first, then delete the cart (keep today's order). Make Order's `BasketCheckoutConsumer` idempotent with a `CheckoutId` (Guid) on the event and a unique index on `Orders.CheckoutId`.
+- **Payment**: add an `IPaymentGateway` interface with the `MockPaymentGateway` implementation (the current rule). Add a unique index on `PaymentRecords.OrderId`, and skip orders already processed.
+- **Retry and DLQ**: `cfg.UseMessageRetry(r => r.Exponential(...))` plus delayed redelivery in the shared bus config.
+- **Shared MassTransit setup**:
+  - add `FStore.EventBus/MassTransitExtensions.AddFStoreMessaging(config, env, consumersAssembly, configureOutbox?)` to replace the five copy-pasted blocks;
+  - move `ValidationBehavior` (duplicated in Catalog and Order) into `FStore.Common`, and register it in Basket too.
+- **Health checks**: `/health/live` and `/health/ready` (SQL, Redis, RabbitMQ) on every service. Add compose `healthcheck`s and make the gateway `depends_on: service_healthy`.
+- **Observability**: Serilog structured logging plus OpenTelemetry tracing across HTTP and MassTransit, so you can follow a checkout from end to end. Export by OTLP (optional Seq or Jaeger container in compose).
+- Migrations at startup: keep them for now, but guard them with a config flag (`Database:MigrateOnStartup`).
+
+## Phase 4: CI, tests, frontend, docs
+- **CI**: `dotnet restore/build/test FStore.slnx` (one step, with a TRX test report). Remove the debug steps and pass the `Jwt__*` env vars. Run the docker job only on master pushes, after the tests pass (`needs: build-and-test`). Add `npm run lint` and `npm run build`. Add a production compose file (`docker-compose.prod.yml`) that uses GHCR images, plus a build arg or nginx runtime config for the API URL.
+- **Tests**:
+  - add a `tests/FStore.Payment.UnitTests` project;
+  - Catalog consumer tests for reserve and release (with InMemory DB, as in `tests/FStore.Catalog.UnitTests/TestHelpers/InMemoryDbContextFactory.cs`);
+  - Basket and Order auth/ownership integration tests (reuse `tests/FStore.Catalog.IntegrationTests/Auth/TestAuthHandler.cs`);
+  - a saga test with the MassTransit test harness covering checkout to Paid, and payment declined to Cancelled with stock released and the cart restored;
+  - Identity refresh-token tests.
+- **Frontend**:
+  - a `ProtectedRoute` / `AdminRoute` in `App.tsx` for /cart, /checkout, /orders and /admin;
+  - remove the stray `\` on the admin create route;
+  - basket mutations send only `{productId, quantity}` (the server merges them, which removes the client-side read-modify-write race);
+  - update the tests in `features/**.test.tsx`.
+- **README**: accurate saga diagram (with Catalog stock), auth/session flow, env var table, prod deploy steps. Remove the OpenAPI-at-gateway claim, or add Scalar in the gateway for development.
+
+## Critical files
+`src/Gateways/FStore.ApiGateway/{Program.cs,appsettings.json}`, `docker-compose.yml`, `.env.example`,
+`src/BuildingBlocks/FStore.Common/**`, `src/BuildingBlocks/FStore.EventBus/**`,
+`src/Services/*/FStore.*.Api/Program.cs`, `src/Services/Basket/**` (controller, commands, repo),
+`src/Services/Order/FStore.Order.{Domain,Application}/**`, `src/Services/Catalog/FStore.Catalog.{Domain,Application,Infrastructure}/**`,
+`src/Services/Payment/**`, `src/Services/Identity/**` (JwtOptions, TokenService, AuthController, new RefreshToken),
+`src/Apps/FStore.Web/src/{api,features/auth,App.tsx}`, `.github/workflows/ci.yml`, `README.md`.
+
+## Verification (run at each phase boundary)
+- Every phase: `dotnet build FStore.slnx` and `dotnet test FStore.slnx` pass. Also run `npm run lint && npm run test -- --run && npm run build` in `src/Apps/FStore.Web` when frontend code changes.
+- **Phase 1 — checkout:** through the gateway (5000), verify catalog GET works without a token, then run a successful checkout and confirm the order reaches `Paid` with stock decremented. An order over $10,000 should end as `Cancelled`, with stock restored and the cart repopulated.
+- **Phase 2 — security:** confirm a tampered price is ignored; another user's token gets 403/404 on your order or basket; and the refresh cookie survives a page reload. Run `git grep` to check for secrets in the working tree.
+- **Phase 3 — reliability:** verify `/health/live` and `/health/ready` on every service and confirm containers report healthy with `docker compose ps`. Check the RabbitMQ UI (15672) for messages left in `_error` queues.
+- **Phase 4 — delivery:** verify the CI workflow runs the build, test, lint, and frontend build checks, and that the production compose configuration uses the published images and intended API URL.
