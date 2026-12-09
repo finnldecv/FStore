@@ -26,7 +26,8 @@ public class GetProductByIdQueryHandler : IRequestHandler<GetProductByIdQuery, P
         p.Price.Amount,
         p.Price.Currency,
         p.StockQuantity,
-        p.CategoryId
+        p.CategoryId,
+        p.ImageUrl
       )).FirstOrDefaultAsync(ct);
   }
 }

@@ -128,6 +128,16 @@ Catalog consumes `OrderCancelledEvent` and releases the stock. Basket consumes i
   - update the tests in `features/**.test.tsx`.
 - **README**: accurate saga diagram (with Catalog stock), auth/session flow, env var table, prod deploy steps. Remove the OpenAPI-at-gateway claim, or add Scalar in the gateway for development.
 
+## Phase 5: UI upgrade
+Spec: `context/feature-specs/08-ui-polish.md` (from the user's design-system board). A new look for the frontend, plus one small Catalog change so products can show pictures.
+- **Catalog images (backend first):** add an optional `ImageUrl` to `Product` (one EF migration in its own unit, then command/DTO/validator changes). The admin pastes a URL. No upload or storage yet.
+- **Design tokens and base styles**: warm background, black primary buttons with the red accent, Inter font (`@fontsource/inter`), type scale, radii, focus states. Theme Bootstrap through CSS variables and keep react-bootstrap.
+- **Shared UI**: restyled header (keep the `fa-shop` icon and wordmark), breadcrumbs, buttons, inputs, badges, order status badges.
+- **Product pages**: image product cards with an overlaid add-to-cart button, category filter pills, restyled price slider and product detail.
+- **Remaining pages**: cart, checkout, orders, login/register and the admin pages get the same look (white panels for forms and tables on the warm background).
+- **Not in this phase**: sale/NEW/rating badges, colour/size selectors, wishlist, image upload, dark mode.
+- **Docs**: update `ui-context.md`, `architecture.md` and `progress-tracker.md`.
+
 ## Critical files
 `src/Gateways/FStore.ApiGateway/{Program.cs,appsettings.json}`, `docker-compose.yml`, `.env.example`,
 `src/BuildingBlocks/FStore.Common/**`, `src/BuildingBlocks/FStore.EventBus/**`,
@@ -141,4 +151,5 @@ Catalog consumes `OrderCancelledEvent` and releases the stock. Basket consumes i
 - **Phase 1 — checkout:** through the gateway (5000), verify catalog GET works without a token, then run a successful checkout and confirm the order reaches `Paid` with stock decremented. An order over $10,000 should end as `Cancelled`, with stock restored and the cart repopulated.
 - **Phase 2 — security:** confirm a tampered price is ignored; another user's token gets 403/404 on your order or basket; and the refresh cookie survives a page reload. Run `git grep` to check for secrets in the working tree.
 - **Phase 3 — reliability:** verify `/health/live` and `/health/ready` on every service and confirm containers report healthy with `docker compose ps`. Check the RabbitMQ UI (15672) for messages left in `_error` queues.
+- **Phase 5 — UI upgrade:** `dotnet build`/`dotnet test` and the frontend lint, test and build pass. A product created with an image URL shows its picture, a broken URL shows the placeholder, and a full checkout through the restyled UI still reaches `Paid`. Pages are checked at 360, 768 and 1440px, and the colour grep in spec 08 finds no hard-coded hex.
 - **Phase 4 — delivery:** verify the CI workflow runs the build, test, lint, and frontend build checks, and that the production compose configuration uses the published images and intended API URL.

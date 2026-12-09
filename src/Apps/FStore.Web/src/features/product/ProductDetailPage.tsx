@@ -1,13 +1,14 @@
 import { useState } from "react";
-import { useParams, Link, useNavigate } from 'react-router-dom';
-import { Container, Row, Col, Card, Button, Form, Alert, Spinner, Badge } from 'react-bootstrap';
+import { useParams, Link } from 'react-router-dom';
+import { Row, Col, Button, Alert, Spinner, Badge } from 'react-bootstrap';
 import { useQuery } from "@tanstack/react-query";
 import { getCategoryById, getProductById } from "../../api/catalog";
 import { useAddToBasket } from "../cart/hooks";
+import { PageHeader } from "../../shared/PageHeader";
+import { ProductImage } from "./ProductImage";
 
 export const ProductDetailPage = () => {
   const { id } = useParams<{ id: string }>();
-  const navigate = useNavigate();
   const [quantity, setQuantity] = useState(1);
   const [added, setAdded] = useState(false);
   const addToBasket = useAddToBasket();
@@ -40,85 +41,94 @@ export const ProductDetailPage = () => {
 
   if (isLoading) {
     return (
-      <Container className="py-5 text-center">
+      <div className="py-5 text-center">
         <Spinner animation="border" />
-      </Container>
+      </div>
     );
   }
 
   if (error || !product) {
     return (
-      <Container className="py-5">
+      <div className="py-5">
         <Alert variant="danger">
           Product not found. <Link to="/">Back to products</Link>
         </Alert>
-      </Container>
+      </div>
     );
   }
 
   const inStock = product.stockQuantity > 0;
 
   return (
-    <Container className="py-4">
-      <Button
-        variant="link"
-        className="ps-0 mb-3"
-        onClick={() => navigate(-1)}
-      >
-        <i className="fa-solid fa-arrow-left"></i>Back
-      </Button>
+    <div>
+      <PageHeader
+        breadcrumb={[
+          { label: 'Home', to: '/' },
+          ...(category ? [{ label: category.name, to: '/' }] : []),
+          { label: product.name },
+        ]}
+      />
 
-      <Row>
+      <Row className="g-4">
         <Col md={6}>
-          <Card className="shadow-sm">
-            <Card.Body className="text-center p-5">
-              <div style={{ fontSize: '8rem' }}><i className="fa-solid fa-cube"></i></div>
-            </Card.Body>
-          </Card>
+          <ProductImage src={product.imageUrl} alt={product.name} className="detail-image" dimmed={!inStock} />
         </Col>
 
         <Col md={6}>
-          <Badge bg="light" text="dark" className="mb-2">
-            {category?.name}
-          </Badge>
+          {category && <Badge bg="light" text="dark" className="mb-2">{category.name}</Badge>}
 
           <h1>{product.name}</h1>
 
           <p className="text-muted">{product.description}</p>
 
-          <h2 className="text-primary">${product.price.toFixed(2)}</h2>
+          <p className="fs-3 fw-bold mb-2">${product.price.toFixed(2)}</p>
 
-          <p className={inStock ? 'text-success' : 'text-danger'}>
-            {inStock ? `In sotck: ${product.stockQuantity}` : 'Out of stock'}
+          <p className="mb-3">
+            {inStock
+              ? <Badge bg="success">In stock: {product.stockQuantity}</Badge>
+              : <Badge bg="secondary">Out of stock</Badge>}
           </p>
 
           {added && (
-            <Alert variant="success" className="py-2">Added to card</Alert>
+            <Alert variant="success" className="py-2" role="status">Added to cart</Alert>
           )}
 
-          <Form.Group className="mb-3" style={{ maxWidth: '150px' }}>
-            <Form.Label>Quantity</Form.Label>
-            <Form.Control type="number" min={1} max={product.stockQuantity} value={quantity}
-              onChange={(e) => setQuantity(Math.max(1, parseInt(e.target.value) || 1))} disabled={!inStock}
-            />
-          </Form.Group>
+          <div className="mb-3">
+            <label className="form-label" htmlFor="quantity-value">Quantity</label>
+            <div>
+              <div className="stepper">
+                <button type="button" aria-label="Decrease quantity" disabled={!inStock || quantity <= 1}
+                  onClick={() => setQuantity((q) => Math.max(1, q - 1))}>
+                  <i className="fa-solid fa-minus" aria-hidden="true"></i>
+                </button>
+                <span id="quantity-value" className="stepper-value" aria-live="polite">{quantity}</span>
+                <button type="button" aria-label="Increase quantity" disabled={!inStock || quantity >= product.stockQuantity}
+                  onClick={() => setQuantity((q) => Math.min(product.stockQuantity, q + 1))}>
+                  <i className="fa-solid fa-plus" aria-hidden="true"></i>
+                </button>
+              </div>
+            </div>
+          </div>
 
-          <Button variant="primary" size="lg" onClick={handleAddToCard} disabled={!inStock || addToBasket.isPending}>
-            {addToBasket.isPending ? 'Adding...' : 'Add to Card'}
-          </Button>
+          <div className="d-flex flex-wrap gap-2">
+            <Button variant="primary" size="lg" className="btn-cta" onClick={handleAddToCard} disabled={!inStock || addToBasket.isPending}>
+              <i className="fa-solid fa-bag-shopping me-2" aria-hidden="true"></i>
+              {addToBasket.isPending ? 'Adding...' : 'Add to Cart'}
+            </Button>
 
-          <Button
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            as={Link as any}
-            to="/cart"
-            variant="outline-primary"
-            size="lg"
-            className="ms-2"
-          >
-            View Cart
-          </Button>
+            <Button
+              // eslint-disable-next-line @typescript-eslint/no-explicit-any
+              as={Link as any}
+              to="/cart"
+              variant="secondary"
+              size="lg"
+              className="btn-cta"
+            >
+              View Cart
+            </Button>
+          </div>
         </Col>
       </Row>
-    </Container>
+    </div>
   );
 }

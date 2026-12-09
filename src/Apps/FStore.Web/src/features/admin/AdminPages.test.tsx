@@ -109,7 +109,7 @@ describe('ProductFormPage', () => {
     submit();
     await waitFor(() =>
       expect(http.post).toHaveBeenCalledWith('/catalog/api/products', {
-        name: 'Phone', description: 'Nice', price: 10, stockQuantity: 5, categoryId: 'c1',
+        name: 'Phone', description: 'Nice', price: 10, stockQuantity: 5, categoryId: 'c1', imageUrl: '',
       }),
     );
     expect(await screen.findByText('product list')).toBeInTheDocument();

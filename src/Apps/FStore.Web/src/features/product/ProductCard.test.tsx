@@ -48,7 +48,7 @@ describe('ProductCard', () => {
 
     await screen.findByText('Electronics');
 
-    const button = screen.getByRole('button', { name: /Add to Cart/i });
+    const button = screen.getByRole('button', { name: 'Add Gaming Laptop to cart' });
     fireEvent.click(button);
 
     // Only { productId, quantity }: the server owns the name and price.
@@ -65,8 +65,35 @@ describe('ProductCard', () => {
 
     await screen.findByText('Electronics');
 
-    const button = screen.getByRole('button', { name: /Add to Cart/i });
+    const button = screen.getByRole('button', { name: 'Add Gaming Laptop to cart' });
     expect(button).toBeDisabled();
     expect(screen.getByText('Out of stock')).toBeInTheDocument();
+  });
+
+  it('links the card to the product page', async () => {
+    vi.mocked(catalogApi.getCategoryById).mockResolvedValueOnce({ id: 'cat1', name: 'Electronics', productCount: 1 });
+    render(<ProductCard product={mockProduct} />);
+    await screen.findByText('Electronics');
+    const links = screen.getAllByRole('link');
+    expect(links.length).toBeGreaterThan(0);
+    links.forEach((l) => expect(l).toHaveAttribute('href', '/products/1'));
+    expect(screen.queryByRole('button', { name: /details/i })).not.toBeInTheDocument();
+  });
+
+  it('shows the placeholder without an image and the picture with one', async () => {
+    vi.mocked(catalogApi.getCategoryById).mockResolvedValue({ id: 'cat1', name: 'Electronics', productCount: 1 });
+    const { unmount } = render(<ProductCard product={mockProduct} />);
+    expect(screen.getByRole('img', { name: /no image/i })).toBeInTheDocument();
+    unmount();
+
+    render(<ProductCard product={{ ...mockProduct, imageUrl: 'https://cdn.example.com/a.png' }} />);
+    expect(screen.getByRole('img', { name: 'Gaming Laptop' })).toHaveAttribute('src', 'https://cdn.example.com/a.png');
+  });
+
+  it('falls back to the placeholder when the image fails to load', async () => {
+    vi.mocked(catalogApi.getCategoryById).mockResolvedValue({ id: 'cat1', name: 'Electronics', productCount: 1 });
+    render(<ProductCard product={{ ...mockProduct, imageUrl: 'https://cdn.example.com/broken.png' }} />);
+    fireEvent.error(screen.getByRole('img', { name: 'Gaming Laptop' }));
+    expect(screen.getByRole('img', { name: /no image/i })).toBeInTheDocument();
   });
 });

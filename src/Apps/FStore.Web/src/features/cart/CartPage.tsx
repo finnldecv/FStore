@@ -1,4 +1,4 @@
-import { Container, Row, Col, Card, Button, Table, Alert, Spinner, Form } from 'react-bootstrap';
+import { Row, Col, Card, Button, Table, Alert, Spinner, Form } from 'react-bootstrap';
 import { Link, useNavigate } from 'react-router-dom';
 import { useBasket, useSetBasketItem, useClearBasket } from './hooks';
 
@@ -26,18 +26,18 @@ export const CartPage = () => {
 
   if (isLoading) {
     return (
-      <Container className='py-5 text-center'>
+      <div className='py-5 text-center'>
         <Spinner animation='border' />
         <p className='mt-2 text-muted'>Loading your cart...</p>
-      </Container>
+      </div>
     );
   }
 
   if (error) {
     return (
-      <Container className='py-5'>
+      <div className='py-5'>
         <Alert variant='danger'>Failed to load cart: {(error as Error).message}</Alert>
-      </Container>
+      </div>
     );
   }
 
@@ -45,7 +45,7 @@ export const CartPage = () => {
 
   if (isEmpty) {
     return (
-      <Container className='py-5 text-center'>
+      <div className='py-5 text-center'>
         <div style={{ fontSize: '4rem' }}><i className="fa-solid fa-cart-shopping"></i></div>
         <h2 className='mt-3'>Your cart is empty</h2>
         <p className='text-muted mb-4'>Looks like you haven't added anything yet.</p>
@@ -57,22 +57,22 @@ export const CartPage = () => {
           size='lg'>
           Browse Products
         </Button>
-      </Container>
+      </div>
     );
   }
 
   const total = basket.items.reduce((sum, item) => sum + item.price * item.quantity, 0);
 
   return (
-    <Container className="py-4">
+    <div className="py-4">
       <h1 className="mb-4">Your Cart</h1>
 
       <Row>
         <Col lg={8}>
-          <Card className="shadow-sm mb-4">
+          <Card className="mb-4">
             <Card.Body className="p-0">
               <Table responsive className="mb-0 align-middle">
-                <thead className="table-light">
+                <thead>
                   <tr>
                     <th>Product</th>
                     <th className="text-center" style={{ width: '150px' }}>Quantity</th>
@@ -136,7 +136,7 @@ export const CartPage = () => {
         </Col>
 
         <Col lg={4}>
-          <Card className="shadow-sm">
+          <Card>
             <Card.Body>
               <h5 className="mb-3">Order Summary</h5>
 
@@ -151,7 +151,7 @@ export const CartPage = () => {
               <hr />
               <div className="d-flex justify-content-between mb-3">
                 <strong>Total</strong>
-                <strong className="text-primary fs-5">${total.toFixed(2)}</strong>
+                <strong className="fs-5">${total.toFixed(2)}</strong>
               </div>
 
               <Button
@@ -166,6 +166,6 @@ export const CartPage = () => {
           </Card>
         </Col>
       </Row>
-    </Container>
+    </div>
   );
 };

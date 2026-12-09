@@ -18,7 +18,8 @@ public class CreateProductCommandHandler : IRequestHandler<CreateProductCommand,
       Description = request.Description,
       Price = Money.Usd(request.Price),
       StockQuantity = request.StockQuantity,
-      CategoryId = request.CategoryId
+      CategoryId = request.CategoryId,
+      ImageUrl = string.IsNullOrWhiteSpace(request.ImageUrl) ? null : request.ImageUrl.Trim()
     };
 
     _context.Products.Add(product);
@@ -30,7 +31,8 @@ public class CreateProductCommandHandler : IRequestHandler<CreateProductCommand,
       product.Price.Amount,
       product.Price.Currency,
       product.StockQuantity,
-      product.CategoryId
+      product.CategoryId,
+      product.ImageUrl
       );
   }
 }

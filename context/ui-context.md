@@ -2,32 +2,30 @@
 
 ## Theme
 
-A clean, conventional storefront built on Bootstrap 5. The pages are light, with a dark top navbar (`bg="dark"`).
-Bootstrap's default palette carries meaning: primary for main actions, danger for errors and cart counts,
-warning for admin links, secondary for disabled or out-of-stock items. `index.css` sets
-`color-scheme: light dark` with dark-mode variables, but Bootstrap components render light. Treat the app as
-**light-only** until dark mode is designed on purpose.
-The leftover Vite starter styles in `index.css` (`#root` fixed 1126px width with `text-align: center`, `.hero`,
-`#next-steps`, `.counter`) aren't part of the design. Remove them in Phase 4.
+Light-only storefront from the spec 08 design system, built as a theme over react-bootstrap / Bootstrap 5.
+Warm off-white page (`--bg-base`), white raised panels for forms and tables, **black primary buttons**, red as
+the accent only (cart count, destructive actions, errors, future sale badges). No dark mode.
+All tokens live in `src/styles/tokens.css` and are mapped onto Bootstrap's CSS variables in `styles/theme.css`
+(also `buttons.css`, `forms.css`, `badges.css`, `components.css`). Components use tokens and Bootstrap
+utilities, never raw hex (`git grep -nE "#[0-9A-Fa-f]{6}"` outside `tokens.css` and tests finds only the unused starter SVGs).
 
 ## Colors
 
-Use Bootstrap theme colours (`variant`/`bg` props, `text-*`/`bg-*` utilities) for components. Write custom CSS
-only with these tokens. Keep the `index.css` variables, renamed to this list once the Vite leftovers are cleaned up.
-Never hard-code hex values in components.
+| Role                      | CSS Variable             | Value     |
+| ------------------------- | ------------------------ | --------- |
+| Accent (cart count, sale) | `--accent-primary`       | `#E10600` |
+| Accent as text            | `--accent-primary-strong`| `#C20500` (AA on the page background) |
+| Ink (text, primary button)| `--ink`                  | `#111111` |
+| Page background           | `--bg-base`              | `#F7F1E9` |
+| Surface (fills only)      | `--bg-surface`           | `#EDE3DB` |
+| Raised surface            | `--bg-raised`            | `#FFFFFF` |
+| Muted text                | `--text-muted`           | `#5B6270` (darkened from `#6B7280`, which was 4.31:1 on the page) |
+| Success / Warning / Info  | `--state-success` / `--state-warning` / `--state-info` | `#2F6B3A` / `#F6A21A` / `#2563EB` |
+| Sale (not used yet)       | `--state-sale`           | `#FF6B6B` |
+| Border                    | `--border-default`       | `#E5E7EB` |
 
-| Role            | CSS Variable       | Value                                |
-| --------------- | ------------------ | ------------------------------------ |
-| Page background | `--bg-base`        | `#ffffff` (Bootstrap `--bs-body-bg`) |
-| Surface         | `--bg-surface`     | `#f8f9fa` (Bootstrap `light`)        |
-| Primary text    | `--text-primary`   | `#212529` (Bootstrap `--bs-body-color`) |
-| Muted text      | `--text-muted`     | `#6c757d` (Bootstrap `secondary`)    |
-| Primary accent  | `--accent-primary` | `#0d6efd` (Bootstrap `primary`)      |
-| Border          | `--border-default` | `#dee2e6` (Bootstrap `--bs-border-color`) |
-| Error           | `--state-error`    | `#dc3545` (Bootstrap `danger`)       |
-| Success         | `--state-success`  | `#198754` (Bootstrap `success`)      |
-
-Order status badges map to Bootstrap variants:
+Badges are tinted (`--tint-*`) with a strong text colour. Order status badges map to Bootstrap variants
+(themed in `badges.css`):
 - `Pending`: `secondary`
 - `StockReserved`: `info`
 - `Paid` / `Confirmed`: `success`
@@ -35,24 +33,20 @@ Order status badges map to Bootstrap variants:
 - `Delivered`: `dark`
 - `Cancelled`: `danger`
 
+Only "In stock", "Out of stock" and order status badges exist. Sale, New and rating badges need Catalog data first.
+
 ## Typography
 
-| Role      | Font                                         | Variable  |
-| --------- | -------------------------------------------- | --------- |
-| UI text   | `system-ui, 'Segoe UI', Roboto, sans-serif`  | `--sans`  |
-| Headings  | Same stack as UI text                        | `--heading` |
-| Code/mono | `ui-monospace, Consolas, monospace`          | `--mono`  |
+`--sans: 'Helvetica Neue', Helvetica, 'Inter', Arial, sans-serif`; Inter (400/600/700) is self-hosted through
+`@fontsource/inter` so every OS looks the same. Scale (size/line-height): Display 56/64, H1 40/48, H2 32/40, H3 24/32,
+Body 16/24, Small 14/20, Caption 12/16 (Display and H1 are 36/44 and 28/36 under 768px). Headings 700, product names
+uppercase 600. Prices: `fs-5 fw-bold`, `$X.XX` (`toFixed(2)`), single currency (USD).
 
-Use Bootstrap type utilities (`fs-*`, `fw-bold`, `small`, `text-muted`) rather than custom font sizes.
-Prices: `fs-5 fw-bold`, formatted `$X.XX` (`toFixed(2)`). There's a single currency (USD).
+## Border Radius, elevation
 
-## Border Radius
-
-| Context           | Class                                    |
-| ----------------- | ---------------------------------------- |
-| Inline / small UI | `rounded` (Bootstrap default, badges use `pill`) |
-| Cards / panels    | `rounded` with `shadow-sm` (`Card` default) |
-| Modals / overlays | react-bootstrap `Modal` default (`rounded-3`) |
+Buttons, inputs: 8px (`--radius-sm`). Cards, panels, product images: 12px (`--radius-md`). Badges 6px, filter pills and
+status pills 999px. Cards have a 1px border and no shadow at rest; clickable product images get a soft shadow on hover.
+Transitions are 150ms and are removed under `prefers-reduced-motion`.
 
 ## Component Library
 
@@ -72,13 +66,10 @@ Shared building blocks go in `src/shared/`: `Layout`, `Header`, and the `Protect
 
 ## Layout Patterns
 
-- **Page shell:** `Layout` = `Header` + `<Container className="py-4">`. Every route renders inside it.
-- **Navbar:** a dark, collapsible react-bootstrap `Navbar` with the brand (`fa-shop` + "FStore") on the left and links on the right (`ms-auto`):
-  - logged-out users see Login and Register;
-  - logged-in users see Orders, Cart (with a `danger` pill badge for the item count), their email and a Logout button;
-  - Admins also see the "Admin Panel" link in `text-warning`.
-- **Product grid:** a responsive grid of `ProductCard`s (`Card h-100 shadow-sm`, the body a flex column). The footer row holds the price on the left and `Details` (`outline-secondary`) and `Add to Cart` (`primary`) buttons on the right, both `size="sm"`. Out-of-stock products get a `secondary` badge, and the add button is disabled.
-- **Filters:** search, category and price range above the grid, with pagination below.
+- **Page shell:** `Layout` = `Header` + `<Container className="page-container py-3 py-lg-4">` (max 1280px). Every route renders inside it; pages do not add their own `Container`. `PageHeader` renders the breadcrumb (product detail, order detail, admin form).
+- **Header:** white-on-page bar with a bottom border (no dark navbar), `fa-shop` + "FStore" wordmark left, uppercase 13px links (Shop, Orders, Admin Panel for admins; the active route has a black underline). Right side: cart icon button with a red count dot, and an account menu (email, Orders, Admin Panel for admins, Logout). Signed out: Login (secondary) and Register (primary) buttons. Collapses to a hamburger below `lg`.
+- **Product grid:** 1 column under 576px, 2 under 1200px, 3 above, `g-4`. `ProductCard` is an image (`ProductImage`, 4:3, placeholder icon when `imageUrl` is missing or fails to load) plus an uppercase name, category caption and price. The whole card links to `/products/:id`; a round 40px black icon button over the image adds to cart (`aria-label="Add {name} to cart"`, disabled when out of stock). Out of stock dims the image and shows a grey badge.
+- **Filters:** search (with icon), a row of category pills (`All` + one per category, selected = black, horizontally scrollable) and a price-range slider in a panel, with pill pagination below.
 - **Cart / orders / admin lists:** use a `Table` with a totals row or summary. Actions use `size="sm"` buttons.
 - **Session:** the access token lives only in memory (`api/session.ts`), never in `localStorage`/`sessionStorage`. On first paint `AuthProvider` calls `POST /identity/api/auth/refresh` and shows a centred spinner until it finishes, so a reload doesn't flash the login page. A 401 from a non-auth endpoint starts one shared refresh and retries each failed request once. A confirmed refresh 401 clears the session and redirects to `/login`; network and service errors propagate without clearing the token or redirecting, so callers can retry. Logout invalidates pending refresh results and clears local state immediately.
 - **Forms (login, register, checkout, product form):** a single-column react-bootstrap `Form`. Field-level validation errors come from ProblemDetails `errors`. A submit button shows a pending label ("Adding...", "Placing order...") and is disabled while the request runs.
@@ -87,5 +78,10 @@ Shared building blocks go in `src/shared/`: `Layout`, `Header`, and the `Protect
 
 ## Icons
 
-FontAwesome Free 7 via CSS classes (`<i className="fa-solid fa-...">`). Use solid icons by default, with `me-2`
-spacing before text. Don't use inline SVG icon sets.
+FontAwesome Free 7 via CSS classes (`<i className="fa-solid fa-..." aria-hidden="true">`). Icons are decorative unless they
+are the only content of a button (then the button has an `aria-label`). Don't use inline SVG icon sets.
+
+## Accessibility
+
+Visible focus ring on every interactive element (2px `--state-info`), tap targets 44px minimum, AA contrast, state is
+never colour-only (badges keep their text). The login/register password field has a show/hide toggle.

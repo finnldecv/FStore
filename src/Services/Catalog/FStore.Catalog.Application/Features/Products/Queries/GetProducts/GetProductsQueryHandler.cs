@@ -48,7 +48,7 @@ public class GetProductsQueryHandler : IRequestHandler<GetProductsQuery, PagedRe
       (
         p.Id, p.Name, p.Description,
         p.Price.Amount, p.Price.Currency,
-        p.StockQuantity, p.CategoryId
+        p.StockQuantity, p.CategoryId, p.ImageUrl
       ))
       .ToListAsync(ct);
 

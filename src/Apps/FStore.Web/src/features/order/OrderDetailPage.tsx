@@ -1,6 +1,7 @@
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams } from "react-router-dom";
+import { PageHeader } from "../../shared/PageHeader";
 import { useState } from "react";
-import { Container, Card, Row, Col, Table, Spinner, Alert, Button } from "react-bootstrap";
+import { Card, Row, Col, Table, Spinner, Alert, Button } from "react-bootstrap";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { cancelOrder, getOrderById } from "../../api/order";
 import { OrderStatusBadge } from "./orderStatus";
@@ -9,7 +10,6 @@ import { useAuth } from "../auth/AuthContext";
 
 export const OrderDetailPage = () => {
   const { id } = useParams<{ id: string }>();
-  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { userId } = useAuth();
   const [cancelError, setCancelError] = useState<string | null>(null);
@@ -32,27 +32,25 @@ export const OrderDetailPage = () => {
 
   if (isLoading) {
     return (
-      <Container className="py-5 text-center">
+      <div className="py-5 text-center">
         <Spinner animation="border" />
-      </Container>
+      </div>
     );
   }
 
   if (error || !order) {
     return (
-      <Container className="py-5 text-center">
+      <div className="py-5 text-center">
         <Alert variant="danger">
           Order not found.
         </Alert>
-      </Container>
+      </div>
     );
   }
 
   return (
-    <Container>
-      <Button variant="link" className="ps-0 mb-3" onClick={() => navigate("/orders")}>
-        <i className="fa-solid fa-arrow-left"></i>Back to Orders
-      </Button>
+    <div>
+      <PageHeader breadcrumb={[{ label: 'Home', to: '/' }, { label: 'Orders', to: '/orders' }, { label: `Order ${order.id.split('-')[0]}` }]} />
 
       <div className="d-flex justify-content-between align-items-center mb-4">
         <h1>Order Details</h1>
@@ -62,10 +60,10 @@ export const OrderDetailPage = () => {
 
       <Row>
         <Col lg={8}>
-          <Card className="shadow-sm mb-4">
+          <Card className="mb-4">
             <Card.Body className="p-0">
               <Table responsive className="mb-0">
-                <thead className="table-light">
+                <thead>
                   <tr>
                     <th>Product</th>
                     <th className="text-center">Qty</th>
@@ -89,7 +87,7 @@ export const OrderDetailPage = () => {
         </Col>
 
         <Col lg={4}>
-          <Card className="shadow-sm">
+          <Card>
             <Card.Body>
               <h5 className="mb-3">Order Summary</h5>
               <div className="d-flex justify-content-between mb-2">
@@ -109,7 +107,6 @@ export const OrderDetailPage = () => {
               {canCancelOrder(order.status) && (
                 <Button
                   variant="outline-danger"
-                  size="sm"
                   className="mt-3 w-100"
                   disabled={cancelMutation.isPending}
                   onClick={() => {
@@ -122,12 +119,12 @@ export const OrderDetailPage = () => {
               <hr />
               <div className="d-flex justify-content-between">
                 <strong>Total</strong>
-                <strong className="text-primary fs-5">${order.totalAmount.toFixed(2)}</strong>
+                <strong className="fs-5">${order.totalAmount.toFixed(2)}</strong>
               </div>
             </Card.Body>
           </Card>
         </Col>
       </Row>
-    </Container>
+    </div>
   );
 };

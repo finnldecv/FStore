@@ -141,4 +141,28 @@ public class ProductsControllerTests : IClassFixture<CatalogApiFactory>, IAsyncL
 
     response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
   }
+
+  [Fact]
+  public async Task CreatedProductReturnsItsImageUrl()
+  {
+    var categoryResponse = await _client.PostAsJsonAsync(
+        "/api/categories", new CreateCategoryCommand("Electronics"));
+    var category = await categoryResponse.Content.ReadFromJsonAsync<CategoryDto>();
+
+    var createResponse = await _client.PostAsJsonAsync("/api/products",
+        new CreateProductCommand("Laptop", "X", 100m, 1, category!.Id, "https://cdn.example.com/laptop.png"));
+    createResponse.StatusCode.Should().Be(HttpStatusCode.Created);
+    var created = await createResponse.Content.ReadFromJsonAsync<ProductDto>();
+
+    var fetched = await _client.GetFromJsonAsync<ProductDto>($"/api/products/{created!.Id}");
+    fetched!.ImageUrl.Should().Be("https://cdn.example.com/laptop.png");
+  }
+
+  [Fact]
+  public async Task CreateWithJavascriptImageUrlReturnsBadRequest()
+  {
+    var response = await _client.PostAsJsonAsync("/api/products",
+        new CreateProductCommand("Laptop", "X", 100m, 1, Guid.NewGuid(), "javascript:alert(1)"));
+    response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+  }
 }

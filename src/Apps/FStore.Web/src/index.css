@@ -1,5 +1,2 @@
-/* Bootstrap provides the base styles. Add app-wide rules here only when a page needs them. */
-body {
-  min-height: 100vh;
-  background-color: var(--bs-body-bg);
-}
+/* Theme lives in styles/*.css. Only app-level layout rules go here. */
+#root { min-height: 100vh; display: flex; flex-direction: column; }

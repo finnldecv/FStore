@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Container, Row, Col, Card, Button, Form, Alert, Spinner } from 'react-bootstrap';
+import { Row, Col, Card, Button, Form, Alert, Spinner } from 'react-bootstrap';
 import { useNavigate, Link } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { checkoutBasket } from '../../api/basket';
@@ -42,15 +42,15 @@ export const CheckoutPage = () => {
 
   if (isLoading) {
     return (
-      <Container className="py-5 text-center">
+      <div className="py-5 text-center">
         <Spinner animation="border" />
-      </Container>
+      </div>
     );
   }
 
   if (!basket || basket.items.length === 0) {
     return (
-      <Container className="py-5 text-center">
+      <div className="py-5 text-center">
         <h2>Your cart is empty</h2>
         <p className="text-muted">You cannot checkout with an empty cart.</p>
         <Button
@@ -60,19 +60,19 @@ export const CheckoutPage = () => {
           className="mt-3">
           Browse Products
         </Button>
-      </Container>
+      </div>
     );
   }
 
   const total = basket.items.reduce((sum, item) => sum + item.price * item.quantity, 0);
 
   return (
-    <Container className="py-4">
+    <div className="py-4">
       <h1 className="mb-4">Checkout</h1>
 
       <Row>
         <Col lg={8}>
-          <Card className="shadow-sm mb-4">
+          <Card className="mb-4">
             <Card.Body className="p-4">
               <h5 className="mb-4">Shipping Information</h5>
 
@@ -117,7 +117,7 @@ export const CheckoutPage = () => {
         </Col>
 
         <Col lg={4}>
-          <Card className="shadow-sm">
+          <Card>
             <Card.Body>
               <h5 className="mb-3">Order Summary</h5>
               <ul className="list-unstyled mb-3">
@@ -133,12 +133,12 @@ export const CheckoutPage = () => {
               <hr />
               <div className="d-flex justify-content-between mb-3">
                 <strong>Total</strong>
-                <strong className="text-primary fs-5">${total.toFixed(2)}</strong>
+                <strong className="fs-5">${total.toFixed(2)}</strong>
               </div>
             </Card.Body>
           </Card>
         </Col>
       </Row>
-    </Container>
+    </div>
   );
 };

@@ -1,5 +1,6 @@
-import { Navbar, Nav, Container, Badge, Button } from 'react-bootstrap';
-import { Link, useNavigate } from 'react-router-dom';
+import { useState } from 'react';
+import { Navbar, Nav, Container, Dropdown } from 'react-bootstrap';
+import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { getBasket } from '../api/basket';
 import { useAuth } from '../features/auth/AuthContext';
@@ -7,6 +8,8 @@ import { useAuth } from '../features/auth/AuthContext';
 export const Header = () => {
   const { userId, email, isAdmin, logout } = useAuth();
   const navigate = useNavigate();
+  const [expanded, setExpanded] = useState(false);
+  const close = () => setExpanded(false);
 
   const { data: basket } = useQuery({
     queryKey: ['basket', userId],
@@ -17,46 +20,60 @@ export const Header = () => {
   const itemCount = basket?.items.reduce((sum, item) => sum + item.quantity, 0) ?? 0;
 
   const handleLogout = async () => {
+    close();
     await logout();
     navigate('/login');
   };
 
   return (
-    <Navbar bg="dark" variant="dark" expand="lg">
-      <Container>
-        <Navbar.Brand as={Link} to="/">
-          <i className="fa-solid fa-shop me-2"></i> FStore
-        </Navbar.Brand>
+    <header className="site-header">
+      <Navbar expand="lg" expanded={expanded} onToggle={setExpanded} className="bg-transparent">
+        <Container className="page-container">
+          <Navbar.Brand as={Link} to="/" className="brand" onClick={close}>
+            <i className="fa-solid fa-shop" aria-hidden="true"></i> FStore
+          </Navbar.Brand>
 
-        <Navbar.Toggle />
+          <Navbar.Toggle aria-controls="main-nav" aria-label="Toggle navigation" />
 
-        <Navbar.Collapse>
-          <Nav className="ms-auto align-items-center">
-            {userId ? (
-              <>
-                {isAdmin && (
-                  <Nav.Link as={Link} to="/admin/products" className="text-warning">
-                    Admin Panel
-                  </Nav.Link>
-                )}
-                <Nav.Link as={Link} to="/orders">Orders</Nav.Link>
-                <Nav.Link as={Link} to="/cart">
-                  Cart {itemCount > 0 && <Badge bg="danger" pill className="ms-1">{itemCount}</Badge>}
-                </Nav.Link>
-                <span className="text-light mx-3 small">{email}</span>
-                <Button variant="outline-light" size="sm" onClick={handleLogout}>
-                  Logout
-                </Button>
-              </>
-            ) : (
-              <>
-                <Nav.Link as={Link} to="/login">Login</Nav.Link>
-                <Nav.Link as={Link} to="/register">Register</Nav.Link>
-              </>
-            )}
-          </Nav>
-        </Navbar.Collapse>
-      </Container>
-    </Navbar>
+          <Navbar.Collapse id="main-nav">
+            <Nav className="nav-main me-auto">
+              <Nav.Link as={NavLink} to="/" end onClick={close}>Shop</Nav.Link>
+              {userId && <Nav.Link as={NavLink} to="/orders" onClick={close}>Orders</Nav.Link>}
+              {isAdmin && <Nav.Link as={NavLink} to="/admin/products" onClick={close}>Admin Panel</Nav.Link>}
+            </Nav>
+
+            <div className="header-actions">
+              {userId ? (
+                <>
+                  <Link to="/cart" className="btn-icon cart-link text-decoration-none" aria-label={`Cart${itemCount > 0 ? `, ${itemCount} items` : ''}`} onClick={close}>
+                    <i className="fa-solid fa-bag-shopping" aria-hidden="true"></i>
+                    {itemCount > 0 && <span className="count-dot" aria-hidden="true">{itemCount}</span>}
+                  </Link>
+                  <Dropdown align="end">
+                    <Dropdown.Toggle as="button" className="btn-icon" aria-label="Account menu" id="account-menu">
+                      <i className="fa-regular fa-user" aria-hidden="true"></i>
+                    </Dropdown.Toggle>
+                    <Dropdown.Menu>
+                      <Dropdown.ItemText className="small text-muted">{email}</Dropdown.ItemText>
+                      <Dropdown.Divider />
+                      <Dropdown.Item as={Link} to="/orders" onClick={close}>Orders</Dropdown.Item>
+                      {isAdmin && (
+                        <Dropdown.Item as={Link} to="/admin/products" onClick={close}>Admin Panel</Dropdown.Item>
+                      )}
+                      <Dropdown.Item as="button" onClick={handleLogout}>Logout</Dropdown.Item>
+                    </Dropdown.Menu>
+                  </Dropdown>
+                </>
+              ) : (
+                <>
+                  <Link to="/login" className="btn btn-secondary" onClick={close}>Login</Link>
+                  <Link to="/register" className="btn btn-primary" onClick={close}>Register</Link>
+                </>
+              )}
+            </div>
+          </Navbar.Collapse>
+        </Container>
+      </Navbar>
+    </header>
   );
 };

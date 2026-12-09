@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Container, Card, Form, Button, Alert } from 'react-bootstrap';
+import { Card, Form, Button, Alert } from 'react-bootstrap';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { http } from '../../api/client';
 import { useAuth } from './AuthContext';
+import { PasswordInput } from './PasswordInput';
 import { getReturnPath } from '../../shared/returnPath';
 
 export const LoginPage = () => {
@@ -27,8 +28,8 @@ export const LoginPage = () => {
   };
 
   return (
-    <Container className="py-5 d-flex justify-content-center">
-      <Card className="shadow-sm" style={{ width: '400px' }}>
+    <div className="py-5 d-flex justify-content-center">
+      <Card className="auth-card">
         <Card.Body className="p-4">
           <h2 className="text-center mb-4">Login</h2>
           {error && <Alert variant="danger">{error}</Alert>}
@@ -39,15 +40,15 @@ export const LoginPage = () => {
             </Form.Group>
             <Form.Group className="mb-4" controlId="password">
               <Form.Label>Password</Form.Label>
-              <Form.Control type="password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+              <PasswordInput value={password} onChange={setPassword} autoComplete="current-password" />
             </Form.Group>
-            <Button type="submit" variant="primary" className="w-100 mb-3">Login</Button>
+            <Button type="submit" variant="primary" className="w-100 mb-3 btn-cta">Login</Button>
             <div className="text-center">
               <small>Don't have an account? <Link to="/register">Register</Link></small>
             </div>
           </Form>
         </Card.Body>
       </Card>
-    </Container>
+    </div>
   );
 };

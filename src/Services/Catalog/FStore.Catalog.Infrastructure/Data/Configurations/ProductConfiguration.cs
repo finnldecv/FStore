@@ -17,6 +17,9 @@ public class ProductConfiguration : IEntityTypeConfiguration<Product>
     builder.Property(p => p.Description)
     .HasMaxLength(2000);
 
+    builder.Property(p => p.ImageUrl)
+    .HasMaxLength(2048);
+
     builder.Property(p => p.RowVersion)
     .IsRowVersion();
 

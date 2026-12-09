@@ -1,0 +1,50 @@
+/* Design tokens: the only place hex colours live. Mirrored in context/ui-context.md. */
+:root {
+  --accent-primary: #E10600;
+  --accent-primary-strong: #C20500; /* red text on the warm page: 4.5:1 (spec 08 §3.1, darkened) */
+  --ink: #111111;
+  --ink-hover: #2B2B2B;
+  --ink-pressed: #3F3F3F;
+  --bg-base: #F7F1E9;
+  --bg-surface: #EDE3DB;
+  --bg-raised: #FFFFFF;
+  --text-muted: #5B6270; /* was #6B7280 (4.31:1 on --bg-base); darkened for AA */
+  --state-success: #2F6B3A;
+  --state-warning: #F6A21A;
+  --state-info: #2563EB;
+  --state-sale: #FF6B6B;
+  --border-default: #E5E7EB;
+  --disabled-bg: #D1D5DB;
+  --disabled-text: #6B7280;
+
+  /* tinted badge backgrounds */
+  --tint-danger: #FDE4E2;
+  --tint-success: #E1EFE4;
+  --tint-warning: #FDEBCB;
+  --tint-info: #DDE7FD;
+  --tint-neutral: #E9E5E0;
+  --warning-text: #7A4A00;
+
+  --sans: 'Helvetica Neue', Helvetica, 'Inter', Arial, sans-serif;
+
+  --fs-display: 56px; --lh-display: 64px;
+  --fs-h1: 40px; --lh-h1: 48px;
+  --fs-h2: 32px; --lh-h2: 40px;
+  --fs-h3: 24px; --lh-h3: 32px;
+  --fs-body: 16px; --lh-body: 24px;
+  --fs-small: 14px; --lh-small: 20px;
+  --fs-caption: 12px; --lh-caption: 16px;
+
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-pill: 999px;
+  --focus-ring: 0 0 0 2px var(--bg-base), 0 0 0 4px var(--state-info);
+  --shadow-hover: 0 6px 20px rgba(17, 17, 17, 0.1);
+}
+
+@media (max-width: 767.98px) {
+  :root {
+    --fs-display: 36px; --lh-display: 44px;
+    --fs-h1: 28px; --lh-h1: 36px;
+  }
+}

@@ -29,6 +29,7 @@ public class UpdateProductCommandHandler : IRequestHandler<UpdateProductCommand,
     product.Price = Money.Usd(request.Price);
     product.StockQuantity = request.StockQuantity;
     product.CategoryId = request.CategoryId;
+    product.ImageUrl = string.IsNullOrWhiteSpace(request.ImageUrl) ? null : request.ImageUrl.Trim();
     product.UpdatedAt = DateTime.UtcNow;
 
     await _context.SaveChangesAsync(ct);

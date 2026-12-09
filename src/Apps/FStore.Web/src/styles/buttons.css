@@ -1,0 +1,61 @@
+.btn { border-radius: var(--radius-sm); font-weight: 600; }
+.btn:not(.btn-sm):not(.btn-icon) { min-height: 44px; }
+.btn-lg, .btn-cta { min-height: 48px; padding-inline: 1.5rem; }
+.btn:focus-visible { outline: 2px solid var(--state-info); outline-offset: 2px; box-shadow: none; }
+
+/* Primary: black */
+.btn-primary {
+  --bs-btn-color: #fff; --bs-btn-bg: var(--ink); --bs-btn-border-color: var(--ink);
+  --bs-btn-hover-color: #fff; --bs-btn-hover-bg: var(--ink-hover); --bs-btn-hover-border-color: var(--ink-hover);
+  --bs-btn-active-color: #fff; --bs-btn-active-bg: var(--ink-pressed); --bs-btn-active-border-color: var(--ink-pressed);
+  --bs-btn-focus-shadow-rgb: 37, 99, 235;
+  --bs-btn-disabled-color: var(--disabled-text); --bs-btn-disabled-bg: var(--disabled-bg); --bs-btn-disabled-border-color: var(--disabled-bg);
+}
+/* Secondary: white with border */
+.btn-secondary, .btn-outline-secondary {
+  --bs-btn-color: var(--ink); --bs-btn-bg: var(--bg-raised); --bs-btn-border-color: var(--border-default);
+  --bs-btn-hover-color: var(--ink); --bs-btn-hover-bg: var(--bg-surface); --bs-btn-hover-border-color: var(--border-default);
+  --bs-btn-active-color: var(--ink); --bs-btn-active-bg: var(--bg-surface); --bs-btn-active-border-color: var(--ink);
+  --bs-btn-disabled-color: var(--disabled-text); --bs-btn-disabled-bg: var(--disabled-bg); --bs-btn-disabled-border-color: var(--disabled-bg);
+}
+/* Danger: red outline, fills on hover */
+.btn-danger, .btn-outline-danger {
+  --bs-btn-color: var(--accent-primary-strong); --bs-btn-bg: var(--bg-raised); --bs-btn-border-color: var(--accent-primary);
+  --bs-btn-hover-color: #fff; --bs-btn-hover-bg: var(--accent-primary-strong); --bs-btn-hover-border-color: var(--accent-primary-strong);
+  --bs-btn-active-color: #fff; --bs-btn-active-bg: var(--accent-primary-strong); --bs-btn-active-border-color: var(--accent-primary-strong);
+  --bs-btn-disabled-color: var(--disabled-text); --bs-btn-disabled-bg: var(--disabled-bg); --bs-btn-disabled-border-color: var(--disabled-bg);
+}
+.btn:disabled, .btn.disabled { cursor: not-allowed; }
+
+/* Icon buttons */
+.btn-icon {
+  width: 44px; height: 44px; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--bg-raised); border: 1px solid var(--border-default); color: var(--ink);
+  border-radius: var(--radius-sm);
+}
+.btn-icon:hover { background: var(--bg-surface); color: var(--ink); }
+.btn-icon.active, .btn-icon-filled { background: var(--ink); color: #fff; border-color: var(--ink); }
+.btn-icon-filled:hover { background: var(--ink-hover); color: #fff; }
+.btn-icon:disabled { background: var(--disabled-bg); color: var(--disabled-text); border-color: var(--disabled-bg); cursor: not-allowed; }
+.btn-icon-round { border-radius: var(--radius-pill); }
+
+/* Chips / filter pills */
+.chip {
+  display: inline-flex; align-items: center; white-space: nowrap;
+  min-height: 40px; padding: 0 1rem;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-default);
+  background: var(--bg-raised); color: var(--ink);
+  font-size: var(--fs-small); font-weight: 600; cursor: pointer;
+}
+.chip:hover { background: var(--bg-surface); }
+.chip.active { background: var(--ink); border-color: var(--ink); color: #fff; }
+.chip-row { display: flex; gap: .5rem; overflow-x: auto; padding-bottom: .25rem; scrollbar-width: thin; }
+
+/* Quantity stepper (segmented) */
+.stepper { display: inline-flex; border: 1px solid var(--border-default); border-radius: var(--radius-sm); background: var(--bg-raised); overflow: hidden; }
+.stepper button { width: 40px; height: 40px; border: 0; background: transparent; color: var(--ink); }
+.stepper button:hover:not(:disabled) { background: var(--bg-surface); }
+.stepper button:disabled { color: var(--disabled-text); cursor: not-allowed; }
+.stepper .stepper-value { min-width: 44px; display: inline-flex; align-items: center; justify-content: center; font-weight: 600; border-inline: 1px solid var(--border-default); }

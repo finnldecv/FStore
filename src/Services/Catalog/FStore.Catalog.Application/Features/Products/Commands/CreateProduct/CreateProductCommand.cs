@@ -8,5 +8,6 @@ public record CreateProductCommand(
   string Description,
   decimal Price,
   int StockQuantity,
-  Guid CategoryId
+  Guid CategoryId,
+  string? ImageUrl = null
 ) : IRequest<ProductDto>;

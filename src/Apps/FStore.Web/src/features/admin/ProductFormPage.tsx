@@ -1,10 +1,12 @@
 import { useState } from 'react';
-import { Container, Form, Button, Card, Row, Col, Alert, Spinner } from 'react-bootstrap';
+import { Form, Button, Card, Row, Col, Alert, Spinner } from 'react-bootstrap';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import type { Product } from '../../api/catalog';
 import { getCategories, getProductById } from '../../api/catalog';
 import { http } from '../../api/client';
+import { ProductImage } from '../product/ProductImage';
+import { PageHeader } from '../../shared/PageHeader';
 
 const validateProduct = (p: { name: string; price: number; stockQuantity: number; categoryId: string }) => {
   if (!p.name.trim()) return 'Product name is required.';
@@ -23,7 +25,7 @@ export const ProductFormPage = () => {
   });
 
   if (id && isLoading) {
-    return <Container className="py-5 text-center"><Spinner animation="border" /></Container>;
+    return <div className="py-5 text-center"><Spinner animation="border" /></div>;
   }
 
   // The form state is initialised once, so it must only mount after the product has loaded.
@@ -43,6 +45,7 @@ const ProductForm = ({ id, existingProduct }: { id?: string; existingProduct?: P
         price: existingProduct.price,
         stockQuantity: existingProduct.stockQuantity,
         categoryId: existingProduct.categoryId,
+        imageUrl: existingProduct.imageUrl ?? '',
       };
     }
     return {
@@ -51,6 +54,7 @@ const ProductForm = ({ id, existingProduct }: { id?: string; existingProduct?: P
       price: 0,
       stockQuantity: 0,
       categoryId: '',
+      imageUrl: '',
     };
   });
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -68,6 +72,7 @@ const ProductForm = ({ id, existingProduct }: { id?: string; existingProduct?: P
         price: Number(formData.price),
         stockQuantity: Number(formData.stockQuantity),
         categoryId: formData.categoryId,
+        imageUrl: formData.imageUrl.trim(),
       };
 
       if (isEditMode) {
@@ -83,7 +88,9 @@ const ProductForm = ({ id, existingProduct }: { id?: string; existingProduct?: P
     },
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     onError: (err: any) => {
-      setErrorMsg(err.response?.data?.error || 'Failed to save product.');
+      const data = err.response?.data;
+      const fieldErrors: string[] = data?.errors ? Object.values(data.errors).flat().map(String) : [];
+      setErrorMsg(fieldErrors.length ? fieldErrors.join(' ') : data?.error || 'Failed to save product.');
     },
   });
 
@@ -99,18 +106,10 @@ const ProductForm = ({ id, existingProduct }: { id?: string; existingProduct?: P
   };
 
   return (
-    <Container className="py-4" style={{ maxWidth: '800px' }}>
-      <Button
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        as={Link as any}
-        to="/admin/products"
-        variant="link"
-        className="ps-0 mb-3"
-      >
-        ← Back to Products
-      </Button>
+    <div className="py-4" style={{ maxWidth: '800px' }}>
+      <PageHeader breadcrumb={[{ label: 'Home', to: '/' }, { label: 'Products', to: '/admin/products' }, { label: isEditMode ? 'Edit' : 'New' }]} />
 
-      <Card className="shadow-sm">
+      <Card>
         <Card.Body className="p-4">
           <h2 className="mb-4">{isEditMode ? 'Edit Product' : 'Create New Product'}</h2>
 
@@ -157,6 +156,22 @@ const ProductForm = ({ id, existingProduct }: { id?: string; existingProduct?: P
               />
             </Form.Group>
 
+            <Form.Group className="mb-3" controlId="product-image-url">
+              <Form.Label>Image URL (optional)</Form.Label>
+              <Form.Control
+                type="url"
+                placeholder="https://..."
+                value={formData.imageUrl}
+                onChange={(e) => setFormData({ ...formData, imageUrl: e.target.value })}
+              />
+              <Form.Text className="text-muted">Paste a link to a picture. Upload is not supported yet.</Form.Text>
+            </Form.Group>
+            {formData.imageUrl.trim() && (
+              <div className="mb-3" style={{ maxWidth: '240px' }}>
+                <ProductImage key={formData.imageUrl.trim()} src={formData.imageUrl.trim()} alt="Image preview" />
+              </div>
+            )}
+
             <Row>
               <Col md={6}>
                 <Form.Group className="mb-4" controlId="product-price">
@@ -202,6 +217,6 @@ const ProductForm = ({ id, existingProduct }: { id?: string; existingProduct?: P
           </Form>
         </Card.Body>
       </Card>
-    </Container>
+    </div>
   );
 };

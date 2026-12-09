@@ -9,7 +9,7 @@ interface LayoutProps {
 export const Layout = ({ children }: LayoutProps) => (
   <>
     <Header />
-    <Container className="py-4" >
+    <Container className="page-container py-3 py-lg-4">
       {children}
     </Container>
   </>

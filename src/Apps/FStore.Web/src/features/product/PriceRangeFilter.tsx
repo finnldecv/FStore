@@ -28,10 +28,10 @@ export const PriceRangeFilter = ({ min, max, onChange }: PriceRangeFilterProps) 
   }, [debouncedRange]);
 
   return (
-    <div className="mb-4 p-3 bg-light rounded" style={{ maxWidth: '400px' }}>
+    <div className="mb-2 px-1">
       <Form.Label className="d-flex justify-content-between">
         <span>Price</span>
-        <span className="fw-bold text-primary">
+        <span className="fw-bold">
           {range[0].toLocaleString('en-US')} $ - {range[1].toLocaleString('en-US')} $
         </span>
       </Form.Label>
@@ -42,11 +42,6 @@ export const PriceRangeFilter = ({ min, max, onChange }: PriceRangeFilterProps) 
         step={50}
         value={range}
         onChange={(value) => setRange(value as [number, number])}
-        styles={{
-          track: { backgroundColor: '#0d6efd' },
-          handle: { backgroundColor: '#0d6efd', borderColor: '#0d6efd' }
-        }}
-
       />
     </div>
   );

@@ -1,4 +1,4 @@
-import { Container, Table, Spinner, Alert, Card } from 'react-bootstrap';
+import { Table, Spinner, Alert, Card } from 'react-bootstrap';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { getMyOrders } from '../../api/order';
@@ -15,38 +15,38 @@ export const OrderHistoryPage = () => {
 
   if (isLoading) {
     return (
-      <Container className="py-5 text-center">
+      <div className="py-5 text-center">
         <Spinner animation="border" />
-      </Container>
+      </div>
     );
   }
 
   if (error) {
     return (
-      <Container className="py-5">
+      <div className="py-5">
         <Alert variant="danger">Failed to load orders.</Alert>
-      </Container>
+      </div>
     );
   }
 
   if (!orders || orders.length === 0) {
     return (
-      <Container className="py-5 text-center">
+      <div className="py-5 text-center">
         <h2>No orders yet</h2>
         <p className="text-muted">You haven't placed any orders.</p>
         <Link to="/" className="btn btn-primary mt-3">Start Shopping</Link>
-      </Container>
+      </div>
     );
   }
 
   return (
-    <Container className="py-4">
+    <div className="py-4">
       <h1 className="mb-4">Your Orders</h1>
 
-      <Card className="shadow-sm">
+      <Card>
         <Card.Body className="p-0">
           <Table responsive className="mb-0 align-middle">
-            <thead className="table-light">
+            <thead>
               <tr>
                 <th>Order ID</th>
                 <th>Date</th>
@@ -65,7 +65,7 @@ export const OrderHistoryPage = () => {
                   <td><OrderStatusBadge status={order.status} /></td>
                   <td className="fw-bold">${order.totalAmount.toFixed(2)}</td>
                   <td className="text-end">
-                    <Link to={`/orders/${order.id}`} className="btn btn-sm btn-outline-primary">
+                    <Link to={`/orders/${order.id}`} className="btn btn-sm btn-secondary">
                       Details
                     </Link>
                   </td>
@@ -75,6 +75,6 @@ export const OrderHistoryPage = () => {
           </Table>
         </Card.Body>
       </Card>
-    </Container>
+    </div>
   );
 };

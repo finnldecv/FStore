@@ -1,12 +1,12 @@
-import { Container, Button, Card } from 'react-bootstrap';
+import { Button, Card } from 'react-bootstrap';
 import { Link } from 'react-router-dom';
 
 export const CheckoutSuccessPage = () => {
   return (
-    <Container className="py-5 text-center">
-      <Card className="shadow-sm mx-auto" style={{ maxWidth: '600px' }}>
+    <div className="py-5 text-center">
+      <Card className="mx-auto" style={{ maxWidth: '600px' }}>
         <Card.Body className="p-5">
-          <div style={{ fontSize: '4rem' }}><i className="fa-solid fa-hands-clapping"></i></div>
+          <div className="success-mark"><i className="fa-solid fa-circle-check" aria-hidden="true"></i></div>
           <h1 className="mt-3 text-success">Order Placed!</h1>
           <p className="text-muted mb-4">
             Thank you for your purchase. We have received your order and are processing it now.
@@ -22,8 +22,9 @@ export const CheckoutSuccessPage = () => {
             size="lg">
             Continue Shopping
           </Button>
+          <div className="mt-3"><Link to="/orders">View your orders</Link></div>
         </Card.Body>
       </Card>
-    </Container>
+    </div>
   );
 };

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Container, Table, Button, Badge, Modal } from "react-bootstrap";
+import { Table, Button, Badge, Modal } from "react-bootstrap";
 import { Link } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { getCategories, getProducts } from "../../api/catalog";
@@ -37,18 +37,18 @@ export const AdminProductListPage = () => {
     if (productToDelete) deleteMutation.mutate(productToDelete);
   };
 
-  if (isLoading) return <Container className="py-5">Loading...</Container>
+  if (isLoading) return <div className="py-5">Loading...</div>
 
   return (
-    <Container className="py-4">
+    <div className="py-4">
       <div className="d-flex justify-content-between align-items-center mb-4">
         <h1>Manage Products</h1>
-        <Link to="/admin/products/create" className="btn btn-success">
-          <i className="fa-solid fa-plus"></i> Add New Product
+        <Link to="/admin/products/create" className="btn btn-primary">
+          <i className="fa-solid fa-plus" aria-hidden="true"></i> Add New Product
         </Link>
       </div>
 
-      <Table striped bordered hover responsive>
+      <div className="table-panel"><Table hover responsive className="mb-0 align-middle">
         <thead>
           <tr>
             <th>Name</th>
@@ -72,7 +72,7 @@ export const AdminProductListPage = () => {
                 )}
               </td>
               <td>
-                <Link to={`/admin/products/edit/${product.id}`} className="btn btn-sm btn-outline-primary me-2">
+                <Link to={`/admin/products/edit/${product.id}`} className="btn btn-sm btn-secondary me-2">
                   Edit
                 </Link>
                 <Button
@@ -89,7 +89,7 @@ export const AdminProductListPage = () => {
             </tr>
           ))}
         </tbody>
-      </Table>
+      </Table></div>
       <Modal show={showDeleteModal} onHide={() => setShowDeleteModal(false)}>
         <Modal.Header closeButton>
           <Modal.Title>Confirm Delete</Modal.Title>
@@ -102,6 +102,6 @@ export const AdminProductListPage = () => {
           </Button>
         </Modal.Footer>
       </Modal>
-    </Container>
+    </div>
   );
 };

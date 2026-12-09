@@ -8,6 +8,7 @@ export interface Product {
   currency: string;
   stockQuantity: number;
   categoryId: string;
+  imageUrl?: string | null;
 }
 
 export interface Category {

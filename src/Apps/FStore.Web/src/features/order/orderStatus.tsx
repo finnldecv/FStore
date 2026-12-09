@@ -1,7 +1,7 @@
 import { Badge } from 'react-bootstrap';
 
-/** Bootstrap variants from context/ui-context.md. */
-const VARIANTS: Record<string, string> = {
+/** Bootstrap variants from context/ui-context.md, themed to the design tokens in styles/badges.css. */
+const STATUS_VARIANTS: Record<string, string> = {
   Pending: 'secondary',
   StockReserved: 'info',
   Paid: 'success',
@@ -12,7 +12,7 @@ const VARIANTS: Record<string, string> = {
 };
 
 export const OrderStatusBadge = ({ status, className }: { status: string; className?: string }) => (
-  <Badge bg={VARIANTS[status] ?? 'secondary'} pill className={className}>
+  <Badge bg={STATUS_VARIANTS[status] ?? 'secondary'} className={className}>
     {status}
   </Badge>
 );

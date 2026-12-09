@@ -1,0 +1,117 @@
+/* Maps the tokens onto Bootstrap's CSS variables and sets base typography. */
+:root {
+  --bs-body-font-family: var(--sans);
+  --bs-body-font-size: var(--fs-body);
+  --bs-body-line-height: 1.5;
+  --bs-body-color: var(--ink);
+  --bs-body-color-rgb: 17, 17, 17;
+  --bs-body-bg: var(--bg-base);
+  --bs-tertiary-bg: var(--bg-surface);
+  --bs-secondary-color: var(--text-muted);
+  --bs-secondary-color-rgb: 91, 98, 112;
+  --bs-border-color: var(--border-default);
+  --bs-border-radius: var(--radius-sm);
+  --bs-border-radius-lg: var(--radius-md);
+  --bs-danger: var(--accent-primary);
+  --bs-danger-rgb: 225, 6, 0;
+  --bs-dark: var(--ink);
+  --bs-dark-rgb: 17, 17, 17;
+  --bs-success: var(--state-success);
+  --bs-success-rgb: 47, 107, 58;
+  --bs-warning: var(--state-warning);
+  --bs-warning-rgb: 246, 162, 26;
+  --bs-info: var(--state-info);
+  --bs-info-rgb: 37, 99, 235;
+  --bs-primary: var(--ink);
+  --bs-primary-rgb: 17, 17, 17;
+  --bs-link-color: var(--state-info);
+  --bs-link-color-rgb: 37, 99, 235;
+  --bs-link-hover-color: var(--accent-primary-strong);
+  --bs-link-hover-color-rgb: 194, 5, 0;
+}
+
+body {
+  min-height: 100vh;
+  font-family: var(--sans);
+  background-color: var(--bg-base);
+  color: var(--ink);
+}
+
+h1, h2, h3, h4, h5, h6 { font-weight: 700; color: var(--ink); }
+h1, .h1 { font-size: var(--fs-h1); line-height: var(--lh-h1); }
+h2, .h2 { font-size: var(--fs-h2); line-height: var(--lh-h2); }
+h3, .h3 { font-size: var(--fs-h3); line-height: var(--lh-h3); }
+.display { font-size: var(--fs-display); line-height: var(--lh-display); font-weight: 700; }
+.small, small { font-size: var(--fs-small); line-height: var(--lh-small); }
+.caption { font-size: var(--fs-caption); line-height: var(--lh-caption); }
+.text-muted, .text-body-secondary { color: var(--text-muted) !important; }
+.text-accent { color: var(--accent-primary-strong); }
+
+a { text-decoration-color: currentColor; }
+
+/* Visible keyboard focus everywhere */
+:focus-visible {
+  outline: 2px solid var(--state-info);
+  outline-offset: 2px;
+}
+.form-control:focus-visible, .form-select:focus-visible { outline: none; }
+
+/* Panels and cards */
+.card, .panel {
+  background: var(--bg-raised);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  box-shadow: none;
+}
+.panel { padding: 1rem; }
+@media (min-width: 768px) { .panel { padding: 1.5rem; } }
+
+/* Page container */
+.page-container { max-width: 1280px; }
+
+/* Tables */
+.table {
+  --bs-table-bg: transparent;
+  --bs-table-border-color: var(--border-default);
+  --bs-table-striped-bg: transparent;
+  --bs-table-hover-bg: rgba(17, 17, 17, 0.03);
+}
+.table > thead > tr > th {
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-weight: 600;
+  border-bottom: 1px solid var(--border-default);
+}
+.table-panel { background: var(--bg-raised); border: 1px solid var(--border-default); border-radius: var(--radius-md); padding: .5rem 1rem; }
+
+/* Pagination as pills */
+.pagination { gap: .25rem; flex-wrap: wrap; justify-content: center; }
+.page-link {
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-pill) !important;
+  color: var(--ink);
+  background: var(--bg-raised);
+  min-width: 40px; text-align: center;
+}
+.page-link:hover { background: var(--bg-surface); color: var(--ink); }
+.page-item.active .page-link { background: var(--ink); border-color: var(--ink); color: #fff; }
+.page-item.disabled .page-link { background: var(--bg-raised); color: var(--disabled-text); }
+
+/* Alerts keep tokens */
+.alert { border-radius: var(--radius-md); }
+
+/* Breadcrumb */
+.breadcrumb { --bs-breadcrumb-divider-color: var(--text-muted); --bs-breadcrumb-item-active-color: var(--text-muted); font-size: var(--fs-small); margin-bottom: .5rem; }
+.breadcrumb a { color: var(--text-muted); }
+
+/* Interactions */
+@media (prefers-reduced-motion: no-preference) {
+  .btn, .form-control, .form-select, .product-card, .chip { transition: background-color 150ms, border-color 150ms, box-shadow 150ms, color 150ms; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}

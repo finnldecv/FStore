@@ -9,6 +9,7 @@ public class Product : BaseEntity
   public string Description { get; set; } = string.Empty;
   public Money Price { get; set; } = Money.Usd(0);
   public int StockQuantity { get; set; }
+  public string? ImageUrl { get; set; }
   public Guid CategoryId { get; set; }
   public Category? Category { get; set; }
   public byte[] RowVersion { get; set; } = Array.Empty<byte>();

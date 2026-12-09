@@ -91,3 +91,15 @@ describe('LoginPage', () => {
     expect(await screen.findByText('home page')).toBeInTheDocument();
   });
 });
+
+describe('LoginPage password toggle', () => {
+  it('reveals and hides the password', () => {
+    render(<LoginPage />);
+    const input = screen.getByLabelText(/Password/i);
+    expect(input).toHaveAttribute('type', 'password');
+    fireEvent.click(screen.getByRole('button', { name: 'Show characters' }));
+    expect(input).toHaveAttribute('type', 'text');
+    fireEvent.click(screen.getByRole('button', { name: 'Hide characters' }));
+    expect(input).toHaveAttribute('type', 'password');
+  });
+});

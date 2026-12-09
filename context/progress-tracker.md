@@ -10,6 +10,8 @@ change.
 - Phase 3 (reliability and shared code) is split in two specs: `04-reliability.md` (outbox/inbox, idempotency, retry/DLQ, health, observability, migration flag; U1–U10) and `05-shared-code.md` (shared messaging extension, shared `ValidationBehavior`). Spec 04 is committed (`943b2ac`); it needed only `05` U1 (`AddFStoreMessaging`) first. Spec 05 is committed (`e90e666`).
 - Phase 4 (CI, tests, frontend, docs) is split in two specs: `06-ci-test.md` (CI, prod compose, saga and gateway tests; U1–U6) and `07-frontend-docs.md` (route guards, frontend tests, README). Spec 06 is implemented (not committed); spec 07 (`07-frontend-docs.md`: route guards, frontend tests, runtime API URL, README; U1–U6) is implemented (not committed). Phase 4 is complete once both are committed.
 
+- Phase 5 (UI upgrade): spec `08-ui-polish.md` (design system, Catalog image URL; C1, C2, U1–U6) is implemented (not committed). Phase 5 is complete once it is committed and the manual browser pass is done.
+
 ## Current Goal
 
 - Review and commit specs 06 and 07 together as the Phase 4 commit (spec 06 §7 U6), then run the Docker checks listed under spec 07 (not run yet). Spec 07 open questions answered by their defaults: Q1 runtime API URL (spec 06 D2); Q2 `OrderDto.CancellationReason` left out; Q3 server-side "add N" left out; Q4 the web `README.md` is Vite template text, so it becomes a pointer to the root README; Q5 no OpenAPI/Scalar (D2); Q6 confirmed, `Header` already hides the Admin link for non-admins.
@@ -83,6 +85,17 @@ change.
 - **Things found and fixed beyond the written spec** (needed for the saga to work):
   - Catalog and Basket both consume `OrderCancelledEvent` and shared one `OrderCancelled` queue, so they would have competed for each message. Every service now sets `KebabCaseEndpointNameFormatter("<service>", false)`, giving queues like `catalog-order-cancelled`, `basket-order-cancelled`, `order-stock-reserved`, `payment-order-confirmed`. Old PascalCase queues on an existing broker are orphans and should be deleted.
   - Catalog never ran `MigrateAsync()` at startup (the other services do), so a fresh Docker run had no Catalog schema and the new migration would never apply. Added it to `FStore.Catalog.Api/Program.cs`.
+
+- **Feature spec 08, UI polish (C1, C2, U1–U6), implemented 2026-12-09, not committed yet:**
+  - C1: `Product.ImageUrl` (`string?`, max 2048), configuration, migration `AddProductImageUrl` (one nullable column).
+  - C2: `ImageUrl` (optional, trailing, default null) on `CreateProductCommand`, `UpdateProductCommand` and `ProductDto`; shared `ImageUrlRules.MustBeValidImageUrl` (empty, or absolute http/https up to 2048; `javascript:`, `data:`, relative and `ftp:` rejected); handlers trim and store null for empty. Tests: `ImageUrlTests` (validators, create/update handlers) and two Catalog integration tests (round trip, `javascript:` is 400). Catalog unit 41 and integration 24 pass.
+  - U1: `styles/{tokens,theme,buttons,forms,badges,components}.css`, `@fontsource/inter` (400/600/700; the only new dependency), `index.css` reduced to a `#root` rule. **Ruling:** `--text-muted` darkened `#6B7280` to `#5B6270` (4.31:1 on the page failed AA) and `--accent-primary-strong #C20500` added for red text (`#E10600` is 4.43:1).
+  - U2: new `Header` (account dropdown, cart icon with count dot, hamburger, active underline), `Layout` (1280px container), `PageHeader` with breadcrumbs (product detail, order detail, admin form).
+  - U3: `ProductImage`, `ProductCard` (single link, round add button), category pills, restyled slider, product detail with segmented quantity stepper and breadcrumb; `Product.imageUrl?` in `api/catalog.ts`. Fixed the detail typos ("In sotck", "Add to Card").
+  - U4/U5: cart, checkout, success (green check, link to orders), orders, order detail, login/register (420px card, password show/hide toggle `PasswordInput`), admin list and form (Image URL field with live preview, ProblemDetails `errors` shown). Page-level `Container`s removed (Layout owns the container).
+  - **Deviations from the spec (kept to avoid behaviour or test changes):** the cart row quantity stays a number input (no segmented stepper there); the order detail's "Back to Orders" button became the breadcrumb; the success page links to `/orders` (the route has no order id); the product form now always sends `imageUrl` (empty string clears it) and `AdminPages.test.tsx` expects it; the category `Form.Select` is replaced by pills.
+  - Tests: `Header.test.tsx`, `ProductListPage.test.tsx` (pills filter and All clears), `orderStatus.test.tsx`, `ProductCard.test.tsx` updated (link, add button by aria-label, placeholder, broken image), password toggle in `LoginPage.test.tsx`. `npm run lint`, `npm run test -- --run` (88 tests, 15 files) and `npm run build` pass.
+  - **Not run:** the browser manual pass at 360/768/1440px and the Lighthouse run (no Chrome in this environment), the Docker UI checkout, and the existing-database upgrade check (the migration is one additive nullable column). Follow-ups: image upload/storage, sale/new/rating data, an allow-list or CSP `img-src` for image hosts, a cart-row stepper. Decisions D1–D10 implemented as written.
 
 ## In Progress
 

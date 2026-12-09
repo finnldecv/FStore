@@ -1,4 +1,4 @@
-import { Container, Alert, Row, Col, Spinner, InputGroup, Form, Pagination } from 'react-bootstrap';
+import { Alert, Row, Col, Spinner, InputGroup, Form, Pagination } from 'react-bootstrap';
 import { useQuery } from '@tanstack/react-query';
 import { getCategories, getProducts } from '../../api/catalog';
 import { ProductCard } from './ProductCard';
@@ -27,8 +27,8 @@ export const ProductListPage = () => {
     setCurrentPage(1);
   };
 
-  const handleCategoryChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    setSelectedCategory(e.target.value);
+  const handleCategoryChange = (categoryId: string) => {
+    setSelectedCategory(categoryId);
     setCurrentPage(1);
   }
 
@@ -54,9 +54,9 @@ export const ProductListPage = () => {
       );
   }
   return (
-    <Container className="py-4">
+    <div>
       {/* ─── Top Header ─── */}
-      <div className="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
+      <div className="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-3 gap-3">
         <div>
           <h1 className="mb-0">Products</h1>
           {data && (
@@ -68,10 +68,11 @@ export const ProductListPage = () => {
 
         <InputGroup style={{ maxWidth: '400px' }}>
           <InputGroup.Text>
-            <i className="fa-solid fa-magnifying-glass"></i>
+            <i className="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
           </InputGroup.Text>
           <Form.Control
             type="text"
+            aria-label="Search products"
             placeholder="Search products..."
             value={searchTerm}
             onChange={handleSearchChange}
@@ -79,31 +80,39 @@ export const ProductListPage = () => {
         </InputGroup>
       </div>
 
+      {/* ─── Category pills ─── */}
+      <div className="chip-row mb-4" role="group" aria-label="Categories">
+        <button
+          type="button"
+          className={`chip ${selectedCategory === '' ? 'active' : ''}`}
+          aria-pressed={selectedCategory === ''}
+          onClick={() => handleCategoryChange('')}
+        >
+          All
+        </button>
+        {categories?.map((cat) => (
+          <button
+            key={cat.id}
+            type="button"
+            className={`chip ${selectedCategory === cat.id ? 'active' : ''}`}
+            aria-pressed={selectedCategory === cat.id}
+            onClick={() => handleCategoryChange(cat.id)}
+          >
+            {cat.name}
+          </button>
+        ))}
+      </div>
+
       <Row>
         {/* ─── Left Sidebar (Filters) ─── */}
         <Col lg={3} className="mb-4">
-          <div className="bg-white p-3 rounded shadow-sm mb-4">
-            <h5 className="mb-3">Price Range</h5>
+          <div className="panel">
+            <h2 className="h5 mb-3">Price Range</h2>
             <PriceRangeFilter
               min={0}
               max={2500}
               onChange={handlePriceChange}
             />
-          </div>
-
-          <div className="bg-white p-3 rounded shadow-sm">
-            <h5 className="mb-3">Categories</h5>
-            <Form.Select
-              value={selectedCategory}
-              onChange={handleCategoryChange}
-            >
-              <option value="">All Categories</option>
-              {categories?.map((cat) => (
-                <option key={cat.id} value={cat.id}>
-                  {cat.name}
-                </option>
-              ))}
-            </Form.Select>
           </div>
         </Col>
 
@@ -130,7 +139,7 @@ export const ProductListPage = () => {
 
           {data?.items && data.items.length > 0 && (
             <>
-              <Row xs={1} md={2} xl={3} className="g-4">
+              <Row xs={1} sm={2} xl={3} className="g-4">
                 {data.items.map((product) => (
                   <Col key={product.id}>
                     <ProductCard product={product} />
@@ -164,6 +173,6 @@ export const ProductListPage = () => {
           )}
         </Col>
       </Row>
-    </Container>
+    </div>
   );
 }
