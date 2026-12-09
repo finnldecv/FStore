@@ -39,9 +39,13 @@ export const AuthProvider = ({ children, restoreSession = true }: AuthProviderPr
   useEffect(() => {
     if (!restoreSession) return;
     let active = true;
-    refreshSession().finally(() => {
-      if (active) setIsLoading(false);
-    });
+    refreshSession()
+      .catch((error: unknown) => {
+        console.error('[Session Restore Error]', error);
+      })
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
     return () => {
       active = false;
     };

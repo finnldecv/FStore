@@ -27,13 +27,19 @@ public class RefreshAndLogoutHandlerTests
     _userManager.GetRolesAsync(_user).Returns(new List<string> { "Customer" });
   }
 
-  private void Rotation(RotationResult result) =>
+  private void SetupUserId() =>
+    _refreshTokens
+      .FindUserIdAsync("raw", Arg.Any<CancellationToken>())
+      .Returns("u1");
+
+  private void SetRotation(RotationResult result) =>
     _refreshTokens.RotateAsync("raw", Arg.Any<string?>(), Arg.Any<CancellationToken>()).Returns(result);
 
   [Fact]
   public async Task ValidRotationReturnsNewAccessAndRefreshToken()
   {
-    Rotation(new RotationResult(RotationStatus.Rotated, "u1", new IssuedRefreshToken("next", DateTime.UtcNow.AddDays(7))));
+    SetupUserId();
+    SetRotation(new RotationResult(RotationStatus.Rotated, "u1", new IssuedRefreshToken("next", DateTime.UtcNow.AddDays(7))));
     _userManager.FindByIdAsync("u1").Returns(_user);
 
     var result = await _handler.Handle(new RefreshCommand("raw", null), CancellationToken.None);
@@ -58,7 +64,9 @@ public class RefreshAndLogoutHandlerTests
   [InlineData(RotationStatus.Reuse)]
   public async Task InvalidOrReusedTokenIsUnauthorized(RotationStatus status)
   {
-    Rotation(new RotationResult(status));
+    SetupUserId();
+    SetRotation(new RotationResult(status));
+    _userManager.FindByIdAsync("u1").Returns(_user);
 
     var act = () => _handler.Handle(new RefreshCommand("raw", null), CancellationToken.None);
 
@@ -66,27 +74,57 @@ public class RefreshAndLogoutHandlerTests
   }
 
   [Fact]
-  public async Task LockedOutUserCannotRefreshAndTheNewTokenIsRevoked()
+  public async Task LockedOutUserCannotRefreshAndTheFamilyIsRevoked()
   {
-    Rotation(new RotationResult(RotationStatus.Rotated, "u1", new IssuedRefreshToken("next", DateTime.UtcNow.AddDays(7))));
+    SetupUserId();
     _userManager.FindByIdAsync("u1").Returns(_user);
     _userManager.IsLockedOutAsync(_user).Returns(true);
 
     var act = () => _handler.Handle(new RefreshCommand("raw", null), CancellationToken.None);
 
     await act.Should().ThrowAsync<UnauthorizedException>();
-    await _refreshTokens.Received(1).RevokeFamilyAsync("next", Arg.Any<CancellationToken>());
+    await _refreshTokens.Received(1).RevokeFamilyAsync("raw", Arg.Any<CancellationToken>());
+    await _refreshTokens.DidNotReceiveWithAnyArgs().RotateAsync(default!, default, default);
   }
 
   [Fact]
   public async Task DeletedUserCannotRefresh()
   {
-    Rotation(new RotationResult(RotationStatus.Rotated, "u1", new IssuedRefreshToken("next", DateTime.UtcNow.AddDays(7))));
+    SetupUserId();
     _userManager.FindByIdAsync("u1").Returns((ApplicationUser?)null);
 
     var act = () => _handler.Handle(new RefreshCommand("raw", null), CancellationToken.None);
 
     await act.Should().ThrowAsync<UnauthorizedException>();
+    await _refreshTokens.Received(1).RevokeFamilyAsync("raw", Arg.Any<CancellationToken>());
+    await _refreshTokens.DidNotReceiveWithAnyArgs().RotateAsync(default!, default, default);
+  }
+
+  [Fact]
+  public async Task SessionPreparationFailureDoesNotRotateTheRefreshToken()
+  {
+    SetupUserId();
+    _userManager.FindByIdAsync("u1").Returns(_user);
+    _userManager.GetRolesAsync(_user)
+      .Returns(_ => Task.FromException<IList<string>>(new InvalidOperationException("Role store unavailable")));
+
+    var act = () => _handler.Handle(new RefreshCommand("raw", null), CancellationToken.None);
+
+    await act.Should().ThrowAsync<InvalidOperationException>();
+    await _refreshTokens.DidNotReceiveWithAnyArgs().RotateAsync(default!, default, default);
+  }
+
+  [Fact]
+  public async Task ConcurrentRotationReturnsConflictWithoutRevokingTheSession()
+  {
+    SetupUserId();
+    SetRotation(new RotationResult(RotationStatus.ConcurrentRotation));
+    _userManager.FindByIdAsync("u1").Returns(_user);
+
+    var act = () => _handler.Handle(new RefreshCommand("raw", null), CancellationToken.None);
+
+    await act.Should().ThrowAsync<ConflictException>();
+    await _refreshTokens.DidNotReceiveWithAnyArgs().RevokeFamilyAsync(default!, default);
   }
 
   [Fact]

@@ -11,6 +11,8 @@ namespace FStore.Identity.Infrastructure.Services;
 
 public class RefreshTokenService : IRefreshTokenService
 {
+  private static readonly TimeSpan ConcurrentRotationWindow = TimeSpan.FromSeconds(10);
+
   private readonly IdentityDbContext _db;
   private readonly JwtOptions _options;
 
@@ -28,6 +30,15 @@ public class RefreshTokenService : IRefreshTokenService
     return issued;
   }
 
+  public Task<string?> FindUserIdAsync(string rawToken, CancellationToken cancellationToken)
+  {
+    var hash = Hash(rawToken);
+    return _db.RefreshTokens
+      .Where(t => t.TokenHash == hash)
+      .Select(t => (string?)t.UserId)
+      .FirstOrDefaultAsync(cancellationToken);
+  }
+
   public async Task<RotationResult> RotateAsync(string rawToken, string? ipAddress, CancellationToken cancellationToken)
   {
     var hash = Hash(rawToken);
@@ -39,8 +50,11 @@ public class RefreshTokenService : IRefreshTokenService
     if (stored is null)
       return new RotationResult(RotationStatus.Invalid);
 
-    if (stored.UsedAt is not null || stored.RevokedAt is not null)
+    if (stored.RevokedAt is not null)
       return await RevokeFamilyAsReuseAsync(stored.FamilyId, now, transaction, cancellationToken);
+
+    if (stored.UsedAt is not null)
+      return await HandleUsedTokenAsync(stored, now, transaction, cancellationToken);
 
     if (stored.ExpiresAt <= now)
       return new RotationResult(RotationStatus.Invalid);
@@ -51,7 +65,13 @@ public class RefreshTokenService : IRefreshTokenService
       .ExecuteUpdateAsync(s => s.SetProperty(t => t.UsedAt, now), cancellationToken);
 
     if (claimed == 0)
-      return await RevokeFamilyAsReuseAsync(stored.FamilyId, now, transaction, cancellationToken);
+    {
+      var current = await _db.RefreshTokens.AsNoTracking()
+        .FirstAsync(t => t.Id == stored.Id, cancellationToken);
+      if (current.RevokedAt is not null)
+        return await RevokeFamilyAsReuseAsync(current.FamilyId, now, transaction, cancellationToken);
+      return await HandleUsedTokenAsync(current, now, transaction, cancellationToken);
+    }
 
     var (issued, next) = Create(stored.UserId, stored.FamilyId, ipAddress);
     _db.RefreshTokens.Add(next);
@@ -87,6 +107,24 @@ public class RefreshTokenService : IRefreshTokenService
     await RevokeFamilyAsync(familyId, now, cancellationToken);
     await transaction.CommitAsync(cancellationToken);
     return new RotationResult(RotationStatus.Reuse);
+  }
+
+  private async Task<RotationResult> HandleUsedTokenAsync(
+    RefreshToken stored,
+    DateTime now,
+    Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction transaction,
+    CancellationToken cancellationToken)
+  {
+    if (stored.UsedAt is { } usedAt &&
+        usedAt <= now &&
+        now - usedAt <= ConcurrentRotationWindow &&
+        stored.ReplacedByTokenId is not null)
+    {
+      await transaction.CommitAsync(cancellationToken);
+      return new RotationResult(RotationStatus.ConcurrentRotation);
+    }
+
+    return await RevokeFamilyAsReuseAsync(stored.FamilyId, now, transaction, cancellationToken);
   }
 
   private Task<int> RevokeFamilyAsync(Guid familyId, DateTime now, CancellationToken cancellationToken) =>

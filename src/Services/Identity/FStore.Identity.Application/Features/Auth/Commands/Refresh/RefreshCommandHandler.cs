@@ -34,19 +34,27 @@ public class RefreshCommandHandler : IRequestHandler<RefreshCommand, AuthSession
     if (string.IsNullOrWhiteSpace(request.RefreshToken))
       throw new UnauthorizedException(Message);
 
-    var rotation = await _refreshTokens.RotateAsync(request.RefreshToken, request.IpAddress, cancellationToken);
-
-    if (rotation.Status != RotationStatus.Rotated || rotation.Token is null || rotation.UserId is null)
+    var userId = await _refreshTokens.FindUserIdAsync(request.RefreshToken, cancellationToken);
+    if (userId is null)
       throw new UnauthorizedException(Message);
 
-    // A deleted or locked-out user can no longer refresh. Their new token is revoked straight away.
-    var user = await _userManager.FindByIdAsync(rotation.UserId);
+    var user = await _userManager.FindByIdAsync(userId);
     if (user is null || await _userManager.IsLockedOutAsync(user))
     {
-      await _refreshTokens.RevokeFamilyAsync(rotation.Token.Token, cancellationToken);
+      await _refreshTokens.RevokeFamilyAsync(request.RefreshToken, cancellationToken);
       throw new UnauthorizedException(Message);
     }
 
-    return await SessionFactory.CreateAsync(user, rotation.Token, _userManager, _tokenService, _jwt);
+    // Prepare everything that can fail before the refresh token is claimed and committed.
+    var prepared = await SessionFactory.PrepareAsync(user, _userManager, _tokenService, _jwt);
+    var rotation = await _refreshTokens.RotateAsync(request.RefreshToken, request.IpAddress, cancellationToken);
+
+    if (rotation.Status == RotationStatus.ConcurrentRotation)
+      throw new ConflictException("A refresh is already in progress. Retry with the updated session.");
+
+    if (rotation.Status != RotationStatus.Rotated || rotation.Token is null)
+      throw new UnauthorizedException(Message);
+
+    return SessionFactory.Complete(prepared, rotation.Token);
   }
 }

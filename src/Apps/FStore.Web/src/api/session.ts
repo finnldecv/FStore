@@ -31,6 +31,7 @@ export const subscribeToSession = (listener: Listener) => {
 };
 
 let refreshInFlight: Promise<string | null> | null = null;
+let sessionGeneration = 0;
 
 /**
  * Exchanges the refresh cookie for a new access token. Resolves with the token, or null when the session is gone.
@@ -38,30 +39,38 @@ let refreshInFlight: Promise<string | null> | null = null;
  */
 export const refreshSession = (): Promise<string | null> => {
   if (!refreshInFlight) {
-    refreshInFlight = axios
+    const generation = sessionGeneration;
+    const request = axios
       .post<{ accessToken: string }>(`${baseURL}${AUTH_PATH}/refresh`, null, { withCredentials: true })
       .then(({ data }) => {
+        if (generation !== sessionGeneration) return null;
         setAccessToken(data.accessToken);
         return data.accessToken;
       })
-      .catch(() => {
-        setAccessToken(null);
-        return null;
+      .catch((error: unknown) => {
+        if (generation !== sessionGeneration) return null;
+        if (axios.isAxiosError(error) && error.response?.status === 401) {
+          setAccessToken(null);
+          return null;
+        }
+        throw error;
       })
       .finally(() => {
-        refreshInFlight = null;
+        if (refreshInFlight === request) refreshInFlight = null;
       });
+    refreshInFlight = request;
   }
   return refreshInFlight;
 };
 
 /** Revokes the session on the server. The local state is cleared even if the request fails. */
 export const endSession = async () => {
+  sessionGeneration++;
+  refreshInFlight = null;
+  setAccessToken(null);
   try {
     await axios.post(`${baseURL}${AUTH_PATH}/logout`, null, { withCredentials: true });
   } catch {
     // The cookie may already be gone or the server unreachable. The user is logged out locally either way.
-  } finally {
-    setAccessToken(null);
   }
 };

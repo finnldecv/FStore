@@ -116,6 +116,13 @@ public class RefreshTokenTests : IClassFixture<IdentityApiFactory>, IAsyncLifeti
   {
     var first = RefreshCookieFrom(await LoginAsync())!;
     var second = RefreshCookieFrom(await RefreshAsync(first))!;
+    using (var scope = _factory.Services.CreateScope())
+    {
+      var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+      await db.RefreshTokens
+        .Where(t => t.UsedAt != null)
+        .ExecuteUpdateAsync(s => s.SetProperty(t => t.UsedAt, DateTime.UtcNow.AddSeconds(-11)));
+    }
 
     var reuse = await RefreshAsync(first);
     var newest = await RefreshAsync(second);
@@ -126,16 +133,18 @@ public class RefreshTokenTests : IClassFixture<IdentityApiFactory>, IAsyncLifeti
   }
 
   [Fact]
-  public async Task TwoParallelRefreshesWithTheSameTokenLeaveOneWinnerAndRevokeTheFamily()
+  public async Task TwoParallelRefreshesWithinTheOverlapWindowDoNotRevokeTheSuccessor()
   {
     var first = RefreshCookieFrom(await LoginAsync())!;
 
     var results = await Task.WhenAll(RefreshAsync(first), RefreshAsync(first));
 
-    results.Select(r => r.StatusCode).Should().BeEquivalentTo(new[] { HttpStatusCode.OK, HttpStatusCode.Unauthorized });
+    results.Select(r => r.StatusCode).Should().BeEquivalentTo(new[] { HttpStatusCode.OK, HttpStatusCode.Conflict });
+    var successor = RefreshCookieFrom(results.Single(r => r.StatusCode == HttpStatusCode.OK))!;
+    (await RefreshAsync(successor)).StatusCode.Should().Be(HttpStatusCode.OK);
     using var scope = _factory.Services.CreateScope();
     var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
-    (await db.RefreshTokens.AllAsync(t => t.RevokedAt != null)).Should().BeTrue();
+    (await db.RefreshTokens.AllAsync(t => t.RevokedAt == null)).Should().BeTrue();
   }
 
   [Fact]

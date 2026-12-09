@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import axios from 'axios';
 import type { AxiosAdapter, InternalAxiosRequestConfig } from 'axios';
 import { http } from './client';
-import { getAccessToken, setAccessToken } from './session';
+import { endSession, getAccessToken, setAccessToken } from './session';
 
 type Handler = (config: InternalAxiosRequestConfig) => { status: number; data?: unknown };
 
@@ -66,8 +66,13 @@ describe('http client session handling', () => {
     expect(getAccessToken()).toBe('new-token');
   });
 
-  it('a failed refresh clears the session, redirects to login and does not loop', async () => {
-    const refresh = vi.spyOn(axios, 'post').mockRejectedValue(new Error('401'));
+  it('a 401 refresh clears the session, redirects to login and does not loop', async () => {
+    const refresh = vi.spyOn(axios, 'post').mockRejectedValue(
+      Object.assign(new Error('HTTP 401'), {
+        isAxiosError: true,
+        response: { status: 401 },
+      }),
+    );
     const calls = useBackend(() => ({ status: 401 }));
     const location = { href: '/cart' };
     vi.stubGlobal('location', location);
@@ -78,6 +83,66 @@ describe('http client session handling', () => {
     expect(calls).toHaveLength(1);
     expect(getAccessToken()).toBeNull();
     expect(location.href).toBe('/login');
+    vi.unstubAllGlobals();
+  });
+
+  it.each([
+    ['network errors', new Error('Network Error')],
+    [
+      'HTTP 503 responses',
+      Object.assign(new Error('HTTP 503'), {
+        isAxiosError: true,
+        response: { status: 503 },
+      }),
+    ],
+  ])('a refresh with %s preserves the session and lets callers retry', async (_label, failure) => {
+    const refresh = vi.spyOn(axios, 'post').mockRejectedValueOnce(failure).mockResolvedValue({
+      data: { accessToken: 'retry-token' },
+    });
+    const calls = useBackend((config) => ({
+      status: tokenOf(config) === 'Bearer retry-token' ? 200 : 401,
+    }));
+    const location = { href: '/cart' };
+    vi.stubGlobal('location', location);
+
+    await expect(http.get('/basket/api/basket')).rejects.toBeTruthy();
+
+    expect(getAccessToken()).toBe('old-token');
+    expect(location.href).toBe('/cart');
+    expect(calls).toHaveLength(1);
+
+    const retried = await http.get('/basket/api/basket');
+
+    expect(retried.status).toBe(200);
+    expect(refresh).toHaveBeenCalledTimes(2);
+    expect(getAccessToken()).toBe('retry-token');
+    vi.unstubAllGlobals();
+  });
+
+  it('does not replay a request with a refresh result invalidated by logout', async () => {
+    let resolveRefresh: ((value: { data: { accessToken: string } }) => void) | undefined;
+    const refresh = vi.spyOn(axios, 'post').mockImplementation((url) => {
+      if (String(url).includes('/refresh')) {
+        return new Promise((resolve) => {
+          resolveRefresh = resolve;
+        });
+      }
+      return Promise.resolve({ data: {} });
+    });
+    const calls = useBackend(() => ({ status: 401 }));
+    const location = { href: '/cart' };
+    vi.stubGlobal('location', location);
+
+    const request = http.get('/basket/api/basket');
+    await vi.waitFor(() => expect(resolveRefresh).toBeDefined());
+    await endSession();
+    resolveRefresh?.({ data: { accessToken: 'stale-token' } });
+
+    await expect(request).rejects.toBeTruthy();
+    expect(calls).toHaveLength(1);
+    expect(getAccessToken()).toBeNull();
+    expect(location.href).toBe('/login');
+    expect(refresh).toHaveBeenCalledTimes(2);
     vi.unstubAllGlobals();
   });
 
