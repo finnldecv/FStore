@@ -5,14 +5,14 @@ namespace FStore.Order.Domain.Entities;
 
 public class OrderEntity : BaseEntity
 {
-  public Guid UserId;
+  public Guid UserId { get; set; }
   public OrderStatus Status { get; private set; } = OrderStatus.Pending;
   public string? CancellationReason { get; private set; }
 
   public string ShippingAddress { get; set; } = string.Empty;
   public string? Notes { get; set; }
 
-  public readonly List<OrderItem> _items = new();
+  private readonly List<OrderItem> _items = new();
   public IReadOnlyCollection<OrderItem> Items => _items.AsReadOnly();
 
   public decimal TotalAmount => _items.Sum(i => i.LineTotal);
@@ -39,16 +39,29 @@ public class OrderEntity : BaseEntity
     });
   }
 
-  public void MarkAsConfirmed()
+  public void MarkAsStockReserved()
   {
     if (Status != OrderStatus.Pending)
     {
       throw new InvalidOperationException(
-        $"Cannot confirm an order in status {Status}."
+        $"Cannot reserve stock for an order in status {Status}."
       );
     }
 
-    Status = OrderStatus.Confirmed;
+    Status = OrderStatus.StockReserved;
+    UpdatedAt = DateTime.UtcNow;
+  }
+
+  public void MarkAsPaid()
+  {
+    if (Status != OrderStatus.StockReserved)
+    {
+      throw new InvalidOperationException(
+        $"Cannot mark an order in status {Status} as paid."
+      );
+    }
+
+    Status = OrderStatus.Paid;
     UpdatedAt = DateTime.UtcNow;
   }
 
@@ -72,7 +85,7 @@ public class OrderEntity : BaseEntity
 
   public void MarkAsShipped()
   {
-    if (Status != OrderStatus.Confirmed)
+    if (Status != OrderStatus.Paid && Status != OrderStatus.Confirmed)
     {
       throw new InvalidOperationException(
         $"Cannot ship an order in status {Status}"

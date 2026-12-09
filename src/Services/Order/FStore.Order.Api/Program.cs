@@ -1,7 +1,6 @@
 using FStore.Common.Middleware;
 using FStore.EventBus;
 using FStore.Order.Application;
-using FStore.Order.Application.Consumers;
 using FStore.Order.Infrastructure;
 using FStore.Order.Infrastructure.Data;
 using MassTransit;
@@ -19,9 +18,9 @@ builder.Services.AddScoped<IEventBus, MassTransitEventBus>();
 
 builder.Services.AddMassTransit(x =>
 {
-  x.AddConsumer<BasketCheckoutConsumer>();
-  x.AddConsumer<StockReservationFailedConsumer>();
-  x.AddConsumer<PaymentProcessedConsumer>();
+  x.AddConsumers(typeof(FStore.Order.Application.DependencyInjection).Assembly);
+  // Prefix queue names per service: two services consuming the same event must not share a queue.
+  x.SetEndpointNameFormatter(new KebabCaseEndpointNameFormatter("order", false));
 
   if (builder.Environment.IsEnvironment("Testing"))
   {

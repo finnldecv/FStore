@@ -22,7 +22,9 @@ builder.Services.AddScoped<IEventBus, MassTransitEventBus>();
 
 builder.Services.AddMassTransit(x =>
 {
-  x.AddConsumers(typeof(Program).Assembly);
+  x.AddConsumers(typeof(FStore.Basket.Application.DependencyInjection).Assembly);
+  // Prefix queue names per service: two services consuming the same event must not share a queue.
+  x.SetEndpointNameFormatter(new KebabCaseEndpointNameFormatter("basket", false));
 
   if (builder.Environment.IsEnvironment("Testing") ||
   Environment.GetEnvironmentVariable("USE_IN_MEMORY_MASSTRANSIT") == "true")

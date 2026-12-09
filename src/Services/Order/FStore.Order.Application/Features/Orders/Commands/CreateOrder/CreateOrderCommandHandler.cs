@@ -36,8 +36,7 @@ public class CreateOrderCommandHandler : IRequestHandler<CreateOrderCommand, Ord
     _db.Orders.Add(order);
     await _db.SaveChangesAsync(ct);
 
-    // Publish so Inventory can reserve stock
-    // (Inventory service doesn't exist yet — the event just sits in RabbitMQ)
+    // Publish so Catalog can reserve stock
     await _eventBus.PublishAsync(new OrderCreatedEvent
     {
       OrderId = order.Id,

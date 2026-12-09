@@ -51,11 +51,17 @@ When a user places an order, the system executes a distributed transaction acros
 
 1. **Basket API** clears the cart and publishes a `BasketCheckoutEvent`.
 2. **Order API** consumes the event, creates a `Pending` Order, and publishes `OrderCreatedEvent`.
-3. **Order API** (internally) reserves stock and publishes `OrderConfirmedEvent`.
-4. **Payment API** consumes `OrderConfirmedEvent`, processes the mock payment, and publishes `PaymentProcessedEvent`.
-5. **Order API** consumes the payment result:
-    *   If successful, the Order status becomes `Confirmed`.
-    *   If declined, the Order is `Cancelled`, and compensating events are fired to restore the user's cart.
+3. **Catalog API** consumes `OrderCreatedEvent` and reserves stock for all items, all or nothing, then publishes:
+    *   `StockReservedEvent` if every item is in stock;
+    *   `StockReservationFailedEvent` otherwise. The Order becomes `Cancelled` and no stock changes.
+4. **Order API** consumes `StockReservedEvent`, moves the Order to `StockReserved`, and publishes `OrderConfirmedEvent` (ready to charge).
+5. **Payment API** consumes `OrderConfirmedEvent`, processes the mock payment (declined above $10,000), and publishes `PaymentProcessedEvent`. It never charges the same order twice.
+6. **Order API** consumes the payment result:
+    *   If successful, the Order becomes `Paid`.
+    *   If declined, the Order becomes `Cancelled`.
+7. Every cancellation publishes `OrderCancelledEvent` (with the items). **Catalog** releases the reserved stock, and **Basket** restores the items to the user's cart.
+
+All consumers are idempotent, so a redelivered message never double-reserves, double-charges or double-restores.
 
 ## 🚀 Quick Start (Run Locally)
 

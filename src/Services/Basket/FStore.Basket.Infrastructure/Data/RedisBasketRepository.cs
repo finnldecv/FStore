@@ -55,4 +55,10 @@ public class RedisBasketRepository : IBasketRepository
         .Where(m => !m.IsNullOrEmpty)
         .Select(m => Guid.Parse(m.ToString()));
   }
+
+  public async Task<bool> TryMarkRestoredAsync(Guid orderId)
+  {
+    return await _database.StringSetAsync(
+      $"basket:restored:{orderId}", "1", TimeSpan.FromDays(7), When.NotExists);
+  }
 }

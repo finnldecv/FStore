@@ -1,0 +1,79 @@
+# Architecture Context
+
+## Stack
+
+| Layer          | Technology                                              | Role                                                                     |
+| -------------- | ------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Backend        | .NET 10, ASP.NET Core controllers                       | One API per bounded context (Catalog, Basket, Order, Payment, Identity)  |
+| App structure  | Clean Architecture + CQRS (MediatR **11.x**), FluentValidation | Api → Application → Domain / Infrastructure; one feature folder per use case |
+| Gateway        | YARP reverse proxy                                      | Single entry point: routing, JWT validation, route policies, CORS, rate limiting |
+| Messaging      | RabbitMQ + MassTransit **8.x**                          | Choreography saga, EF transactional outbox/inbox, retry, DLQ           |
+| Auth           | ASP.NET Core Identity + JWT (HMAC-SHA256)               | Access token (15 min) and rotating refresh token in an httpOnly cookie  |
+| Relational DB  | SQL Server 2022 + EF Core 10                            | Catalog, Order, Payment and Identity data (one database per service)    |
+| Cache / cart   | Redis 7 (StackExchange.Redis)                           | Shopping carts (7-day TTL), product-to-users index, short product cache |
+| Frontend       | React 19, Vite, TypeScript, TanStack Query, axios, React Router 7 | Storefront and admin UI                                         |
+| UI kit         | Bootstrap 5 + react-bootstrap, FontAwesome              | Components and icons (see `ui-context.md`)                              |
+| Observability  | Serilog + OpenTelemetry (OTLP)                          | Structured logs and traces across HTTP and the bus                      |
+| Testing        | xUnit, AwesomeAssertions, NSubstitute, Testcontainers, Respawn, MassTransit test harness, Vitest + Testing Library | Unit, integration and saga tests |
+| Delivery       | Docker Compose (dev + prod), GitHub Actions, GHCR       | Build, test, publish images, VPS deploy                                 |
+
+> Pinned majors: MassTransit 8.x and MediatR 11.x. Later majors need a commercial license, so don't upgrade without a decision.
+
+## System Boundaries
+
+- `src/Gateways/FStore.ApiGateway`: the only public HTTP entry for APIs. Owns the route table (`/identity`, `/catalog`, `/basket`, `/order`), the authorisation policies (`anonymous`, `Authenticated`, `AdminOnly`, `CustomerOrAdmin`), CORS and rate limiting. Holds no business logic.
+- `src/Services/Identity`: users, roles (`Customer`, `Admin`), password checks, access and refresh tokens, and the admin seed. It is the only service that issues tokens.
+- `src/Services/Catalog`: products, categories, prices and **stock**. Reserves and releases stock in response to order events. Publishes price-change and product-deleted events.
+- `src/Services/Basket`: one cart per user in Redis. Prices and names come from Catalog, never from the client. Starts checkout. Restores the cart when an order is cancelled.
+- `src/Services/Order`: the order aggregate and its status lifecycle. Reacts to the stock and payment events and publishes the confirm and cancel events.
+- `src/Services/Payment`: charges through `IPaymentGateway` (`MockPaymentGateway` for now). One payment record per order.
+- `src/BuildingBlocks/FStore.Common`: shared exceptions, ProblemDetails middleware, `ValidationBehavior`, JWT auth extension (`AddFStoreJwtAuth`), `ICurrentUser`, paging models.
+- `src/BuildingBlocks/FStore.EventBus`: integration event contracts, `IEventBus`, the shared MassTransit setup (`AddFStoreMessaging`).
+- `src/Apps/FStore.Web`: the React storefront and admin UI, served by nginx in production. Calls only the gateway.
+- `tests/`: unit and integration test projects, one pair per service.
+
+## Storage Model
+
+- **SQL Server, one database per service**:
+  - `FStore_Catalog`: products, categories and stock, with a `rowversion` concurrency token, and `StockReservations` (`OrderId`, `ProductId`, `Quantity`, `Status` Reserved/Released; unique on `(OrderId, ProductId)`), which records exactly what was reserved per order;
+  - `FStore_Order`: orders, order items and status, with a unique `CheckoutId`;
+  - `FStore_Payment`: payment records, with a unique `OrderId`;
+  - `FStore_Identity`: users, roles, hashed refresh tokens and data-protection keys.
+  - Catalog, Order and Payment also hold MassTransit outbox and inbox tables.
+  - Schema changes go only through EF migrations. Applying them at startup is controlled by `Database:MigrateOnStartup`.
+- **Redis** (Basket): one cart per user, keyed by userId (TTL 7 days), plus the `product:{id}:users` sets for price and delete fan-out, and `basket:restored:{orderId}` guard keys (7-day TTL, `SET NX`) that make the cart restore after a cancellation idempotent. Also a short-TTL cache of product name, price and stock fetched from Catalog.
+- **RabbitMQ**: integration events only. Nothing lives here permanently. Failed messages go to `_error` queues.
+- **Browser**: no tokens in `localStorage`. The access token is kept in memory. The refresh token lives in an httpOnly, Secure, SameSite=Strict cookie scoped to `/identity/api/auth`.
+- **Secrets**: `.env` on the host (Compose) and `dotnet user-secrets` locally. Never in `appsettings*.json` or git.
+
+## Auth and Access Model
+
+- Users register and log in through Identity. Every new user gets the `Customer` role. An `Admin` is seeded from `AdminSettings` (required outside `Testing`).
+- **Tokens:**
+  - The access token is a JWT with the claims `sub`, `name`, `email`, `role`, `jti` and `iat`. Its config lives in the `Jwt:{Issuer,Audience,SigningKeyBase64,AccessTokenMinutes}` section, the same in every service.
+  - The refresh token is opaque, hashed in the database, and rotated on every `/refresh`. Reusing an old one revokes the whole token family.
+- Auth is enforced in **two layers**:
+  - The **gateway** applies per-route policies:
+    - identity: anonymous;
+    - catalog GET: anonymous;
+    - catalog writes: `AdminOnly`;
+    - basket and order: `Authenticated`.
+  - **Each service** also validates the JWT (`AddFStoreJwtAuth`) and authorises its own endpoints.
+- **Ownership**: Basket and Order always take the user ID from the `sub` claim through `ICurrentUser`, never from the route or body. An order can be read or cancelled only by its owner or by an `Admin`.
+- Catalog writes (products and categories) need the `Admin` role.
+
+## Invariants
+
+1. A service owns its own data. No service reads another service's database, and data crosses boundaries only through integration events or the owning service's API.
+2. Prices, product names and stock are decided by the server (Catalog). Client-supplied prices are never trusted or stored.
+3. The user identity in Basket and Order always comes from the validated token's `sub` claim. User ids in routes or bodies are never used for authorisation.
+4. Every integration event goes through the outbox in services with a relational database, and every consumer is idempotent: it is safe to redeliver.
+5. Stock reservation is all or nothing per order, and every cancellation after a reservation releases exactly what was reserved.
+6. Order status changes only through domain methods on `OrderEntity`. The allowed transitions:
+   - `Pending` → `StockReserved` → `Paid` → `Shipped` → `Delivered`;
+   - `Confirmed` (int 1) is a legacy value no longer set by the saga: existing rows are treated as `Paid` and can still ship;
+   - `Cancelled` is reachable from any status before `Shipped` (system: stock failure from `Pending`, payment decline from `StockReserved`; user: any status before `Shipped`);
+   - the enum is stored as an int and is never renumbered (`StockReserved` = 5, `Paid` = 6).
+7. No secrets, keys or passwords in source control. Config without a required secret fails fast at startup.
+8. Error responses are ProblemDetails and never include stack traces or exception chains.
+9. Request handlers do not wait on the saga. Checkout returns `202`/`200` straight away, and the status is read from Order.

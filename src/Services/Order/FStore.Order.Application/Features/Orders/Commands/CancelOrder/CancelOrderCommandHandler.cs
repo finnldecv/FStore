@@ -1,3 +1,4 @@
+using FStore.Order.Domain.Enums;
 using FStore.Order.Infrastructure.Data;
 using FStore.EventBus;
 using FStore.EventBus.Events;
@@ -25,6 +26,9 @@ public class CancelOrderCommandHandler : IRequestHandler<CancelOrderCommand, boo
 
         if (order is null) return false;
 
+        // Idempotent: a redelivered or repeated cancel is a no-op.
+        if (order.Status == OrderStatus.Cancelled) return true;
+
         order.MarkAsCancelled(request.Reason);
         await _db.SaveChangesAsync(ct);
 
@@ -32,7 +36,14 @@ public class CancelOrderCommandHandler : IRequestHandler<CancelOrderCommand, boo
         {
             OrderId = order.Id,
             UserId = order.UserId,
-            Reason = request.Reason
+            Reason = request.Reason,
+            Items = order.Items.Select(i => new OrderCancelledItem
+            {
+                ProductId = i.ProductId,
+                ProductName = i.ProductName,
+                UnitPrice = i.UnitPrice,
+                Quantity = i.Quantity
+            }).ToList()
         }, ct);
 
         return true;

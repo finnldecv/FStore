@@ -3,7 +3,12 @@ using System.Net.Http.Json;
 using AwesomeAssertions;
 using FStore.Order.Application.Features.Orders.Commands.CreateOrder;
 using FStore.Order.Application.Features.Orders.DTOs;
+using FStore.Order.Domain.Entities;
+using FStore.Order.Domain.Enums;
+using FStore.Order.Infrastructure.Data;
 using FStore.Order.IntegrationTests.Fixtures;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace FStore.Order.IntegrationTests.Controllers;
 
@@ -120,5 +125,36 @@ public class OrdersControllerTests : IClassFixture<OrderApiFactory>, IAsyncLifet
     var response = await _client.PostAsJsonAsync("/api/orders", invalid);
 
     response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+  }
+
+  [Fact]
+  public async Task StockReservedAndPaidStatusesRoundTripAsStoredInts()
+  {
+    using var scope = _factory.Services.CreateScope();
+    var db = scope.ServiceProvider.GetRequiredService<OrderDbContext>();
+
+    var order = new OrderEntity { UserId = Guid.NewGuid(), ShippingAddress = "1 Main St" };
+    order.AddItem(Guid.NewGuid(), "Laptop", 10m, 1);
+    order.MarkAsStockReserved();
+    db.Orders.Add(order);
+    await db.SaveChangesAsync();
+
+    var reserved = await db.Database
+      .SqlQuery<int>($"SELECT [Status] AS [Value] FROM Orders WHERE Id = {order.Id}")
+      .SingleAsync();
+    reserved.Should().Be(5);
+
+    order.MarkAsPaid();
+    await db.SaveChangesAsync();
+
+    var paid = await db.Database
+      .SqlQuery<int>($"SELECT [Status] AS [Value] FROM Orders WHERE Id = {order.Id}")
+      .SingleAsync();
+    paid.Should().Be(6);
+
+    db.ChangeTracker.Clear();
+    var reloaded = await db.Orders.Include(o => o.Items).SingleAsync(o => o.Id == order.Id);
+    reloaded.Status.Should().Be(OrderStatus.Paid);
+    reloaded.Items.Should().HaveCount(1);
   }
 }

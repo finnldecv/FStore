@@ -47,5 +47,6 @@
     <Project Path="tests/FStore.Identity.UnitTests/FStore.Identity.UnitTests.csproj" />
     <Project Path="tests/FStore.Order.IntegrationTests/FStore.Order.IntegrationTests.csproj" />
     <Project Path="tests/FStore.Order.UnitTests/FStore.Order.UnitTests.csproj" />
+    <Project Path="tests/FStore.Payment.UnitTests/FStore.Payment.UnitTests.csproj" />
   </Folder>
 </Solution>

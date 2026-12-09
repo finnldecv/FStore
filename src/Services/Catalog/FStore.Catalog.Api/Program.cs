@@ -25,7 +25,9 @@ builder.Services.AddScoped<IEventBus, MassTransitEventBus>();
 
 builder.Services.AddMassTransit(x =>
 {
-  x.AddConsumers(typeof(Program).Assembly);
+  x.AddConsumers(typeof(FStore.Catalog.Application.DependencyInjection).Assembly);
+  // Prefix queue names per service: two services consuming the same event must not share a queue.
+  x.SetEndpointNameFormatter(new KebabCaseEndpointNameFormatter("catalog", false));
 
   if (builder.Environment.IsEnvironment("Testing") ||
   Environment.GetEnvironmentVariable("USE_IN_MEMORY_MASSTRANSIT") == "true")
@@ -118,6 +120,12 @@ builder.Services
 builder.Services.AddAuthorization();
 
 var app = builder.Build();
+
+using (var scope = app.Services.CreateScope())
+{
+  var db = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
+  await db.Database.MigrateAsync();
+}
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())

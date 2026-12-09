@@ -9,6 +9,7 @@ public class CatalogDbContext : DbContext
   
   public DbSet<Product> Products => Set<Product>();
   public DbSet<Category> Categories => Set<Category>();
+  public DbSet<StockReservation> StockReservations => Set<StockReservation>();
 
   protected override void OnModelCreating(ModelBuilder modelBuilder)
   {

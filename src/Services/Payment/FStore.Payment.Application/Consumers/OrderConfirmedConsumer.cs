@@ -3,6 +3,7 @@ using FStore.EventBus.Events;
 using FStore.Payment.Domain.Entities;
 using FStore.Payment.Infrastructure.Data;
 using MassTransit;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
 namespace FStore.Payment.Application.Consumers;
@@ -24,6 +25,23 @@ public class OrderConfirmedConsumer : IConsumer<OrderConfirmedEvent>
   {
     var evt = context.Message;
     _logger.LogInformation("Processing payment for Order {OrderId} Amount: {Amount}", evt.OrderId, evt.TotalAmount);
+
+    // Idempotency: never charge twice for the same order. Re-publish the stored result instead.
+    var existing = await _db.PaymentRecords
+      .AsNoTracking()
+      .FirstOrDefaultAsync(p => p.OrderId == evt.OrderId, context.CancellationToken);
+
+    if (existing is not null)
+    {
+      _logger.LogInformation("Payment for Order {OrderId} already processed ({Status}); re-publishing result", evt.OrderId, existing.Status);
+      await _eventBus.PublishAsync(new PaymentProcessedEvent
+      {
+        OrderId = existing.OrderId,
+        IsSuccessful = existing.Status == "Success",
+        FailureReason = existing.FailureReason
+      }, context.CancellationToken);
+      return;
+    }
 
     // MOCK PAYMENT LOGIC: Decline if over $10,000
     bool isSuccess = evt.TotalAmount <= 10000m;
