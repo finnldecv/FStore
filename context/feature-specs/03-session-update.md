@@ -84,9 +84,10 @@ The services still validate the token themselves (spec 02, D3), so a request tha
 - `POST /login`: on success, create a new family, set the cookie, and return `{ accessToken, expiresAt, user }` in the body. The refresh token is **not** in the body.
 - `POST /refresh` (reads the cookie, no body, no bearer needed):
   - hash and look up the token; missing/expired/revoked → 401 and clear the cookie;
-  - **reuse detection:** if the token was already used (`UsedAt != null`) or revoked, revoke the **whole family** and return 401. A stolen-then-reused token logs the attacker and the user out of refresh; it does not immediately invalidate access JWTs already issued to that family;
+  - **reuse detection:** a token used within the previous 10 seconds is treated as a concurrent refresh and returns 409 without revoking the family. A used token outside that overlap window, or any revoked token, revokes the **whole family** and returns 401. A stolen-then-reused token logs the attacker and the user out of refresh; it does not immediately invalidate access JWTs already issued to that family;
   - otherwise mark it used, create the next token in the same family (`ReplacedByTokenId`), set the cookie, and return a new access token.
-  - Rotation runs in one transaction. Two parallel refreshes with the same token: one wins, the other is treated as reuse (see Open Question 1).
+  - Rotation runs in one transaction with an atomic claim. A concurrent request that loses the claim within the 10-second overlap window does not revoke the winner's successor.
+  - Prepare the user, roles and access token before rotating so failures in session preparation leave the current refresh token usable.
 - `POST /logout`: revoke the family of the cookie's token, clear the cookie, return 204 (also when there is no cookie).
 - **Access-token revocation policy:** access JWTs are validated statelessly by the gateway and each service; authenticated requests do not look up refresh-token family status. Set `Jwt:AccessTokenMinutes` to 15. Reuse detection and logout revoke the refresh family but leave already-issued access JWTs valid until their `exp`, so the accepted post-revocation exposure window is at most 15 minutes from the last access-token issuance. No per-request session-revocation check is in scope.
 - Cookie: `HttpOnly; Secure; SameSite=Strict; Path=/identity/api/auth; Max-Age = RefreshTokenDays`. In the Development environment over plain HTTP, `Secure` is relaxed through config so local dev works.
@@ -110,8 +111,8 @@ Only the token and session handling. The API shape changes (`api/basket.ts`, `ap
 - **axios:** `withCredentials: true` for the identity base URL. The request interceptor adds `Authorization: Bearer` from the in-memory token. The response interceptor, on a 401 from a non-auth endpoint:
   - starts **one** refresh and queues the other failed requests behind it;
   - retries each queued request once with the new token;
-  - if the refresh fails, clears the state and redirects to login. A request that already retried is not retried again (no loop).
-- **Logout** calls `POST /logout`, then clears the state.
+  - a confirmed 401 from refresh clears the state and redirects to login; network errors and HTTP 503 propagate without clearing state or redirecting, so callers may retry. A request that already retried is not retried again (no loop).
+- **Logout** invalidates any pending refresh result and clears local state immediately, then calls `POST /logout`.
 
 ## 6. Decisions in this spec
 
@@ -124,9 +125,7 @@ Only the token and session handling. The API shape changes (`api/basket.ts`, `ap
 
 ## 7. Open Questions and Resolved Policy
 
-1. **Parallel refresh from two browser tabs.** Strict reuse detection logs the user out when two tabs refresh at once with the same cookie. Options:
-   - (a) strict, accept the occasional logout (this spec);
-   - (b) a short grace window (e.g. 10 s) where a just-used token returns the same successor.
+1. **Parallel refresh from two browser tabs — resolved:** use a 10-second overlap window. A duplicate request gets 409 without revoking the family; reuse after the window revokes it.
    *Needed before U1.*
 2. **Access-token lifetime — resolved before U1:** use `Jwt:AccessTokenMinutes = 15` and accept the exposure window in D4; do not add a per-request session-revocation lookup.
 3. **TLS termination and HSTS.** Is TLS terminated at a reverse proxy in front of compose (Caddy/nginx/Traefik)? `Secure` cookies and HSTS require HTTPS in production, and the rate limiter needs the proxy's IP in `KnownProxies`. *Needed before U2.*
@@ -151,7 +150,7 @@ Only the token and session handling. The API shape changes (`api/basket.ts`, `ap
 
 **Frontend**
 - `AuthContext`: restores the session through `/refresh` on mount, never touches `localStorage`.
-- The interceptor: two parallel 401s trigger exactly **one** refresh and both requests are retried. A failed refresh logs out and doesn't loop.
+- The interceptor: two parallel 401s trigger exactly **one** refresh and both requests are retried. A refresh 401 logs out; network and 503 failures preserve state and don't redirect. Logout invalidates an in-flight result, and retried requests don't loop.
 
 ## 10. Verification (end to end)
 
@@ -160,7 +159,7 @@ Prerequisites: a fresh `.env`, `docker compose up -d --build`, every container h
 1. **Sessions:**
    - after login, the browser storage (local and session) holds no token, and the cookie is `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/identity/api/auth`;
    - reload the page → still logged in (silent refresh);
-   - copy the refresh cookie, call `/refresh` twice with it → the second returns 401 and the newest refresh token also stops working (reuse detection); any access JWT already issued remains valid until its 15-minute expiry;
+   - submit two refreshes concurrently with the same cookie → one succeeds and the other returns 409; the new cookie remains valid. Reuse the old cookie after 10 seconds → 401 and the newest refresh token stops working; any access JWT already issued remains valid until its 15-minute expiry;
    - logout → `/refresh` returns 401, while an access JWT already issued for that family remains valid until expiry (no more than 15 minutes after issuance).
 2. **Rate limit:** 11 failed logins in a minute from one IP → 429 with `Retry-After`. Normal use is unaffected.
 3. **Headers:** `curl -I` on the web origin shows the CSP, `nosniff`, frame and referrer headers.
