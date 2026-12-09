@@ -39,6 +39,7 @@
     <Project Path="src/Services/Payment/FStore.Payment.Infrastructure/FStore.Payment.Infrastructure.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/FStore.ApiGateway.IntegrationTests/FStore.ApiGateway.IntegrationTests.csproj" />
     <Project Path="tests/FStore.Basket.IntegrationTests/FStore.Basket.IntegrationTests.csproj" />
     <Project Path="tests/FStore.Basket.UnitTests/FStore.Basket.UnitTests.csproj" />
     <Project Path="tests/FStore.Catalog.IntegrationTests/FStore.Catalog.IntegrationTests.csproj" />
@@ -50,5 +51,6 @@
     <Project Path="tests/FStore.Order.IntegrationTests/FStore.Order.IntegrationTests.csproj" />
     <Project Path="tests/FStore.Order.UnitTests/FStore.Order.UnitTests.csproj" />
     <Project Path="tests/FStore.Payment.UnitTests/FStore.Payment.UnitTests.csproj" />
+    <Project Path="tests/FStore.Saga.IntegrationTests/FStore.Saga.IntegrationTests.csproj" />
   </Folder>
 </Solution>

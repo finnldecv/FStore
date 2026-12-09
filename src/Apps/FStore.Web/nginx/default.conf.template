@@ -19,6 +19,16 @@ server {
         include /etc/nginx/conf.d/snippets/security-headers.conf;
     }
 
+    # Runtime configuration: the page reads window.__APP_CONFIG__.apiOrigin, so one image works on any domain.
+    # ${API_ORIGIN} is filled in from the container environment when it starts.
+    location = /config.js {
+        default_type application/javascript;
+        add_header Cache-Control "no-store";
+        include /etc/nginx/conf.d/snippets/security-headers.conf;
+        return 200 "window.__APP_CONFIG__ = { apiOrigin: \"${API_ORIGIN}\" };
+";
+    }
+
     # Never cache index.html — it references the hashed asset bundles
     location = /index.html {
         add_header Cache-Control "no-cache, no-store, must-revalidate";

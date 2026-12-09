@@ -90,7 +90,7 @@ public class CatalogApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
       _respawner = await Respawner.CreateAsync(conn, new RespawnerOptions
       {
         DbAdapter = DbAdapter.SqlServer,
-        TablesToIgnore = new Table[] { "_EFMigrationsHistory" }
+        TablesToIgnore = new Table[] { "__EFMigrationsHistory" }
       });
     }
 

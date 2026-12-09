@@ -6,6 +6,11 @@ on:
   pull_request:
     branches: [master, main, develop]
 
+# A newer push to the same ref makes the older run pointless.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
   DOTNET_VERSION: "10.0.203"
   DOTNET_NOLOGO: true
@@ -15,7 +20,7 @@ jobs:
   build-and-test:
     name: Build & Test
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
 
     steps:
       - name: Checkout
@@ -32,80 +37,24 @@ jobs:
           echo "Jwt__Issuer=FStore.Identity" >> "$GITHUB_ENV"
           echo "Jwt__Audience=FStore.Client" >> "$GITHUB_ENV"
 
-      - name: List root files
-        run: ls -la
+      - name: Restore
+        run: dotnet restore FStore.slnx
 
-      - name: Find all solutions
-        run: find . -name "*.sln" -not -path "./node_modules/*"
+      - name: Build
+        run: dotnet build FStore.slnx --configuration Release --no-restore
 
-      - name: Restore all projects
-        run: |
-          for proj in $(find . -name "*.csproj" -not -path "*/obj/*" -not -path "*/bin/*"); do
-            echo "Restoring $proj"
-            dotnet restore "$proj"
-          done
-
-      - name: Build all projects
-        run: |
-          for proj in $(find . -name "*.csproj" -not -path "*/obj/*" -not -path "*/bin/*"); do
-            echo "Building $proj"
-            dotnet build "$proj" --configuration Release --no-restore
-          done
-
-      - name: Run Catalog unit tests
+      - name: Test
         run: >
-          dotnet test tests/FStore.Catalog.UnitTests/FStore.Catalog.UnitTests.csproj
-          --no-build --configuration Release --verbosity normal
+          dotnet test FStore.slnx --configuration Release --no-build
+          --logger "trx;LogFileName=results.trx" --results-directory TestResults
 
-      - name: Run Basket unit tests
-        run: >
-          dotnet test tests/FStore.Basket.UnitTests/FStore.Basket.UnitTests.csproj
-          --no-build --configuration Release --verbosity normal
-
-      - name: Run Catalog integration tests
-        run: >
-          dotnet test tests/FStore.Catalog.IntegrationTests/FStore.Catalog.IntegrationTests.csproj
-          --no-build --configuration Release --verbosity normal
-
-      - name: Run Basket integration tests
-        run: >
-          dotnet test tests/FStore.Basket.IntegrationTests/FStore.Basket.IntegrationTests.csproj
-          --no-build --configuration Release --verbosity normal
-
-      - name: Run Order unit tests
-        run: >
-          dotnet test tests/FStore.Order.UnitTests/FStore.Order.UnitTests.csproj 
-          --no-build --configuration Release --verbosity normal
-
-      - name: Run Order integration tests
-        run: >
-          dotnet test tests/FStore.Order.IntegrationTests/FStore.Order.IntegrationTests.csproj 
-          --no-build --configuration Release --verbosity normal
-
-      - name: Run Common unit tests
-        run: >
-          dotnet test tests/FStore.Common.UnitTests/FStore.Common.UnitTests.csproj
-          --no-build --configuration Release --verbosity normal
-
-      - name: Run EventBus unit tests
-        run: >
-          dotnet test tests/FStore.EventBus.UnitTests/FStore.EventBus.UnitTests.csproj
-          --no-build --configuration Release --verbosity normal
-
-      - name: Run Payment unit tests
-        run: >
-          dotnet test tests/FStore.Payment.UnitTests/FStore.Payment.UnitTests.csproj
-          --no-build --configuration Release --verbosity normal
-
-      - name: Run Identity unit tests
-        run: >
-          dotnet test tests/FStore.Identity.UnitTests/FStore.Identity.UnitTests.csproj
-          --no-build --configuration Release --verbosity normal
-
-      - name: Run Identity integration tests
-        run: >
-          dotnet test tests/FStore.Identity.IntegrationTests/FStore.Identity.IntegrationTests.csproj
-          --no-build --configuration Release --verbosity normal
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: TestResults/**/*.trx
+          if-no-files-found: warn
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -114,125 +63,75 @@ jobs:
           cache: 'npm'
           cache-dependency-path: src/Apps/FStore.Web/package-lock.json
 
-      - name: Install Frontend Dependencies
+      - name: Install frontend dependencies
         working-directory: src/Apps/FStore.Web
         run: npm ci
 
-      - name: Run Frontend Tests
+      - name: Lint frontend
+        working-directory: src/Apps/FStore.Web
+        run: npm run lint
+
+      - name: Test frontend
         working-directory: src/Apps/FStore.Web
         run: npm run test -- --run
+
+      - name: Build frontend
+        working-directory: src/Apps/FStore.Web
+        run: npm run build
+
   docker:
-    name: Build Docker Images
+    name: Docker ${{ matrix.image.name }}
+    needs: build-and-test
+    # Images are published only from master, and only after the tests passed.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
       contents: read
       packages: write
 
+    strategy:
+      fail-fast: false
+      matrix:
+        image:
+          - { name: catalog-api,  dockerfile: src/Services/Catalog/FStore.Catalog.Api/Dockerfile,   context: . }
+          - { name: basket-api,   dockerfile: src/Services/Basket/FStore.Basket.Api/Dockerfile,     context: . }
+          - { name: order-api,    dockerfile: src/Services/Order/FStore.Order.Api/Dockerfile,       context: . }
+          - { name: identity-api, dockerfile: src/Services/Identity/FStore.Identity.Api/Dockerfile, context: . }
+          - { name: payment-api,  dockerfile: src/Services/Payment/FStore.Payment.Api/Dockerfile,   context: . }
+          - { name: apigateway,   dockerfile: src/Gateways/FStore.ApiGateway/Dockerfile,            context: . }
+          - { name: web,          dockerfile: src/Apps/FStore.Web/Dockerfile,                       context: ./src/Apps/FStore.Web }
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      # GHCR image names must be lower case.
+      - name: Compute image name
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/fstore-${{ matrix.image.name }}" >> "$GITHUB_ENV"
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
       - name: Log in to GHCR
-        if: github.ref == 'refs/heads/master'
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build and push Catalog API
-        if: github.ref == 'refs/heads/master'
+      - name: Build and push
         uses: docker/build-push-action@v6
         with:
-          context: .
-          file: src/Services/Catalog/FStore.Catalog.Api/Dockerfile
+          context: ${{ matrix.image.context }}
+          file: ${{ matrix.image.dockerfile }}
           push: true
           tags: |
-            ghcr.io/finnldecv/fstore-catalog-api:${{ github.sha }}
-            ghcr.io/finnldecv/fstore-catalog-api:latest
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      - name: Build Basket API image
-        if: github.ref == 'refs/heads/master'
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: src/Services/Basket/FStore.Basket.Api/Dockerfile
-          push: true
-          tags: |
-            ghcr.io/finnldecv/fstore-basket-api:${{ github.sha }}
-            ghcr.io/finnldecv/fstore-basket-api:latest
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      - name: Build Order API image
-        if: github.ref == 'refs/heads/master'
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: src/Services/Order/FStore.Order.Api/Dockerfile
-          push: true
-          tags: |
-            ghcr.io/finnldecv/fstore-order-api:${{ github.sha }}
-            ghcr.io/finnldecv/fstore-order-api:latest
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      - name: Build Identity API image
-        if: github.ref == 'refs/heads/master'
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: src/Services/Identity/FStore.Identity.Api/Dockerfile
-          push: true
-          tags: |
-            ghcr.io/finnldecv/fstore-identity-api:${{ github.sha }}
-            ghcr.io/finnldecv/fstore-identity-api:latest
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      - name: Build Payment API image
-        if: github.ref == 'refs/heads/master'
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: src/Services/Payment/FStore.Payment.Api/Dockerfile
-          push: true
-          tags: |
-            ghcr.io/finnldecv/fstore-payment-api:${{ github.sha }}
-            ghcr.io/finnldecv/fstore-payment-api:latest
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      - name: Build ApiGateway image
-        if: github.ref == 'refs/heads/master'
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: src/Gateways/FStore.ApiGateway/Dockerfile
-          push: true
-          tags: |
-            ghcr.io/finnldecv/fstore-apigateway:${{ github.sha }}
-            ghcr.io/finnldecv/fstore-apigateway:latest
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      - name: Build Frontend image
-        if: github.ref == 'refs/heads/master'
-        uses: docker/build-push-action@v6
-        with:
-          context: ./src/Apps/FStore.Web
-          file: src/Apps/FStore.Web/Dockerfile
-          push: true
-          tags: |
-            ghcr.io/finnldecv/fstore-web:${{ github.sha }}
-            ghcr.io/finnldecv/fstore-web:latest
+            ${{ env.IMAGE }}:${{ github.sha }}
+            ${{ env.IMAGE }}:latest
+          # Only the web image reads it. The page takes its real API URL at run time (config.js);
+          # this is the fallback baked into the bundle.
           build-args: |
-            VITE_API_BASE_URL=http://localhost:5000
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+            ${{ matrix.image.name == 'web' && format('VITE_API_BASE_URL={0}', vars.PUBLIC_API_ORIGIN) || '' }}
+          cache-from: type=gha,scope=${{ matrix.image.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image.name }}
