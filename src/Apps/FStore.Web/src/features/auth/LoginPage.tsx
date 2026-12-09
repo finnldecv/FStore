@@ -1,14 +1,16 @@
 import { useState } from 'react';
 import { Container, Card, Form, Button, Alert } from 'react-bootstrap';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { http } from '../../api/client';
 import { useAuth } from './AuthContext';
+import { getReturnPath } from '../../shared/returnPath';
 
 export const LoginPage = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const navigate = useNavigate();
+  const location = useLocation();
   const { login } = useAuth();
 
   const handleSubmit = async (e: React.SyntheticEvent) => {
@@ -17,7 +19,7 @@ export const LoginPage = () => {
     try {
       const { data } = await http.post('/identity/api/auth/login', { email, password });
       login(data.accessToken);
-      navigate('/');
+      navigate(getReturnPath(location.state), { replace: true });
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (err: any) {
       setError(err.response?.data?.error || 'Login failed');

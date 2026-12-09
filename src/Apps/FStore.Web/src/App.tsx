@@ -1,5 +1,6 @@
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { Layout } from './shared/Layout';
+import { ProtectedRoute, AdminRoute } from './shared/ProtectedRoute';
 import { ProductListPage } from './features/product/ProductListPage';
 import { ProductDetailPage } from './features/product/ProductDetailPage';
 import { CartPage } from './features/cart/CartPage';
@@ -18,16 +19,20 @@ function App() {
       <Routes>
         <Route path="/" element={<ProductListPage />} />
         <Route path="/products/:id" element={<ProductDetailPage />} />
-        <Route path="/cart" element={<CartPage />} />
-        <Route path="/checkout" element={<CheckoutPage />} />
-        <Route path="/checkout/success" element={<CheckoutSuccessPage />} />
-        <Route path="/orders" element={<OrderHistoryPage />}></Route>
-        <Route path="/orders/:id" element={<OrderDetailPage />}></Route>
-        <Route path="/register" element={<RegisterPage />}></Route>
-        <Route path="/login" element={<LoginPage />}></Route>
-        <Route path="/admin/products" element={<AdminProductListPage />}></Route>
-        <Route path="/admin/products/create" element={<ProductFormPage />}></Route>\
-        <Route path="/admin/products/edit/:id" element={<ProductFormPage />}></Route>
+        <Route path="/register" element={<RegisterPage />} />
+        <Route path="/login" element={<LoginPage />} />
+        <Route element={<ProtectedRoute />}>
+          <Route path="/cart" element={<CartPage />} />
+          <Route path="/checkout" element={<CheckoutPage />} />
+          <Route path="/checkout/success" element={<CheckoutSuccessPage />} />
+          <Route path="/orders" element={<OrderHistoryPage />} />
+          <Route path="/orders/:id" element={<OrderDetailPage />} />
+        </Route>
+        <Route element={<AdminRoute />}>
+          <Route path="/admin/products" element={<AdminProductListPage />} />
+          <Route path="/admin/products/create" element={<ProductFormPage />} />
+          <Route path="/admin/products/edit/:id" element={<ProductFormPage />} />
+        </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </Layout>

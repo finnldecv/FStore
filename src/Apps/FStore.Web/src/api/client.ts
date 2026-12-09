@@ -1,9 +1,10 @@
 import axios from 'axios';
 import type { InternalAxiosRequestConfig } from 'axios';
+import { API_BASE_URL } from './config';
 import { AUTH_PATH, getAccessToken, refreshSession } from './session';
 
 export const http = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL,
+  baseURL: API_BASE_URL,
   headers: { 'Content-Type': 'application/json' },
   // The refresh cookie is only sent to the identity auth path, but the browser must be allowed to send it.
   withCredentials: true,

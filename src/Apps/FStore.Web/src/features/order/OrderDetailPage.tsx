@@ -1,17 +1,32 @@
 import { useParams, useNavigate } from "react-router-dom";
-import { Container, Card, Row, Col, Table, Badge, Spinner, Alert, Button } from "react-bootstrap";
-import { useQuery } from "@tanstack/react-query";
-import { getOrderById } from "../../api/order";
+import { useState } from "react";
+import { Container, Card, Row, Col, Table, Spinner, Alert, Button } from "react-bootstrap";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { cancelOrder, getOrderById } from "../../api/order";
+import { OrderStatusBadge } from "./orderStatus";
+import { canCancelOrder } from "./orderRules";
 
 export const OrderDetailPage = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const [cancelError, setCancelError] = useState<string | null>(null);
 
   const { data: order, isLoading, error } = useQuery({
     queryKey: ['order', id],
     queryFn: () => getOrderById(id!),
     enabled: !!id,
   })
+
+  const cancelMutation = useMutation({
+    mutationFn: () => cancelOrder(id!, 'Cancelled by customer'),
+    onSuccess: () => {
+      setCancelError(null);
+      queryClient.invalidateQueries({ queryKey: ['order', id] });
+      queryClient.invalidateQueries({ queryKey: ['orders'] });
+    },
+    onError: () => setCancelError('The order could not be cancelled.'),
+  });
 
   if (isLoading) {
     return (
@@ -37,12 +52,11 @@ export const OrderDetailPage = () => {
         <i className="fa-solid fa-arrow-left"></i>Back to Orders
       </Button>
 
-      <div className="d-flex justify-content-between align-item-center mb-4">
+      <div className="d-flex justify-content-between align-items-center mb-4">
         <h1>Order Details</h1>
-        <Badge bg={order.status === "Cancelled" ? "danger" : "success"} className="fs-6">
-          {order.status}
-        </Badge>
+        <OrderStatusBadge status={order.status} className="fs-6 align-self-start" />
       </div>
+      {cancelError && <Alert variant="danger">{cancelError}</Alert>}
 
       <Row>
         <Col lg={8}>
@@ -61,8 +75,8 @@ export const OrderDetailPage = () => {
                   {order.items.map((item) => (
                     <tr key={item.productId}>
                       <td>{item.productName}</td>
-                      <td className="text-center"></td>
-                      <td className="text-end"></td>
+                      <td className="text-center">{item.quantity}</td>
+                      <td className="text-end">${item.unitPrice.toFixed(2)}</td>
                       <td className="text-end fw-bold">${item.lineTotal.toFixed(2)}</td>
                     </tr>
                   ))}
@@ -90,6 +104,19 @@ export const OrderDetailPage = () => {
                 <span>Shipping Address</span>
                 <span className="text-end ms-3">{order.shippingAddress}</span>
               </div>
+              {canCancelOrder(order.status) && (
+                <Button
+                  variant="outline-danger"
+                  size="sm"
+                  className="mt-3 w-100"
+                  disabled={cancelMutation.isPending}
+                  onClick={() => {
+                    if (window.confirm('Cancel this order?')) cancelMutation.mutate();
+                  }}
+                >
+                  {cancelMutation.isPending ? 'Cancelling...' : 'Cancel Order'}
+                </Button>
+              )}
               <hr />
               <div className="d-flex justify-content-between">
                 <strong>Total</strong>

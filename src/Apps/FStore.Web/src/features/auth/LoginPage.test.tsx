@@ -2,6 +2,8 @@ import { describe, it, vi, expect, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '../../test/test-utils';
 import { LoginPage } from './LoginPage';
 import { http } from '../../api/client';
+import { MemoryRouter, Routes, Route } from 'react-router-dom';
+import { render as plainRender } from '@testing-library/react';
 
 vi.mock('../../api/client', () => ({
   http: {
@@ -61,5 +63,31 @@ describe('LoginPage', () => {
     await waitFor(() => {
       expect(screen.getByText('Invalid credentials')).toBeInTheDocument();
     });
+  });
+
+  const signInFrom = async (from: unknown) => {
+    vi.mocked(http.post).mockResolvedValueOnce({ data: { accessToken: 't' } });
+    plainRender(
+      <MemoryRouter initialEntries={[{ pathname: '/login', state: { from } }]}>
+        <Routes>
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/orders" element={<div>orders page</div>} />
+          <Route path="/" element={<div>home page</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    fireEvent.change(screen.getByLabelText(/Email/i), { target: { value: 'a@b.co' } });
+    fireEvent.change(screen.getByLabelText(/Password/i), { target: { value: 'Password123!' } });
+    fireEvent.click(screen.getByRole('button', { name: /Login/i }));
+  };
+
+  it('returns to the page the user asked for after signing in', async () => {
+    await signInFrom({ pathname: '/orders' });
+    expect(await screen.findByText('orders page')).toBeInTheDocument();
+  });
+
+  it('ignores an external return target', async () => {
+    await signInFrom('//evil.example');
+    expect(await screen.findByText('home page')).toBeInTheDocument();
   });
 });

@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { API_BASE_URL } from './config';
 
 /**
  * The access token lives here, in module memory, and nowhere else: never in localStorage or sessionStorage.
@@ -6,7 +7,7 @@ import axios from 'axios';
  * This file imports axios directly (not the shared client) so the refresh call can't trigger the 401 interceptor.
  */
 
-const baseURL = import.meta.env.VITE_API_BASE_URL;
+const baseURL = API_BASE_URL;
 
 export const AUTH_PATH = '/identity/api/auth';
 

@@ -59,8 +59,16 @@ Prices: `fs-5 fw-bold`, formatted `$X.XX` (`toFixed(2)`). There's a single curre
 react-bootstrap 2 on top of Bootstrap 5.3. Use react-bootstrap components (`Navbar`, `Container`, `Card`,
 `Button`, `Badge`, `Form`, `Table`, `Modal`, `Alert`, `Spinner`, `Pagination`) before writing custom markup.
 `rc-slider` is used for the price-range filter (`features/product/PriceRangeFilter.tsx`).
-Shared building blocks go in `src/shared/`: `Layout`, `Header`, and the `ProtectedRoute` / `AdminRoute` guards
-coming in Phase 4.
+Shared building blocks go in `src/shared/`: `Layout`, `Header`, and the `ProtectedRoute` / `AdminRoute` guards.
+
+### Route guards
+
+- `ProtectedRoute` and `AdminRoute` are layout routes (`<Outlet />`) in `src/shared/ProtectedRoute.tsx`. They are a UX convenience; the gateway and services still enforce auth.
+- Signed-in only: `/cart`, `/checkout`, `/checkout/success`, `/orders`, `/orders/:id`. Admin only: `/admin/*`. Public: `/`, `/products/:id`, `/login`, `/register`.
+- Signed out goes to `/login` with `state.from`. `LoginPage` returns there after sign-in (`shared/returnPath.ts`: only an in-app path, never `//host` or a full URL), default `/`.
+- A signed-in non-admin on `/admin/*` is redirected to `/` (no 403 page). The `Header` hides the Admin link for non-admins.
+- While `AuthContext` is doing the silent refresh (`isLoading`) a spinner is shown and nothing redirects, so a reload on `/orders` stays on `/orders`.
+- The order detail page shows `Cancel Order` (after a confirm) only for `Pending`, `StockReserved`, `Paid` and `Confirmed` (`features/order/orderRules.ts`). Status badges come from `features/order/orderStatus.tsx`.
 
 ## Layout Patterns
 

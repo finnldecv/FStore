@@ -2,20 +2,38 @@ import { useState } from 'react';
 import { Container, Form, Button, Card, Row, Col, Alert, Spinner } from 'react-bootstrap';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import type { Product } from '../../api/catalog';
 import { getCategories, getProductById } from '../../api/catalog';
 import { http } from '../../api/client';
 
+const validateProduct = (p: { name: string; price: number; stockQuantity: number; categoryId: string }) => {
+  if (!p.name.trim()) return 'Product name is required.';
+  if (!p.categoryId) return 'Select a category.';
+  if (!(Number(p.price) > 0)) return 'Price must be greater than 0.';
+  if (!(Number(p.stockQuantity) >= 0)) return 'Stock cannot be negative.';
+  return null;
+};
+
 export const ProductFormPage = () => {
   const { id } = useParams<{ id: string }>();
+  const { data: existingProduct, isLoading } = useQuery({
+    queryKey: ['product', id],
+    queryFn: () => getProductById(id!),
+    enabled: !!id,
+  });
+
+  if (id && isLoading) {
+    return <Container className="py-5 text-center"><Spinner animation="border" /></Container>;
+  }
+
+  // The form state is initialised once, so it must only mount after the product has loaded.
+  return <ProductForm key={existingProduct?.id ?? 'new'} id={id} existingProduct={existingProduct} />;
+};
+
+const ProductForm = ({ id, existingProduct }: { id?: string; existingProduct?: Product }) => {
   const isEditMode = !!id;
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-
-  const { data: existingProduct, isLoading: isLoadingProduct } = useQuery({
-    queryKey: ['product', id],
-    queryFn: () => getProductById(id!),
-    enabled: isEditMode,
-  });
 
   const [formData, setFormData] = useState(() => {
     if (existingProduct) {
@@ -72,12 +90,13 @@ export const ProductFormPage = () => {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
+    const validationError = validateProduct(formData);
+    if (validationError) {
+      setErrorMsg(validationError);
+      return;
+    }
     mutation.mutate();
   };
-
-  if (isEditMode && isLoadingProduct) {
-    return <Container className="py-5 text-center"><Spinner animation="border" /></Container>;
-  }
 
   return (
     <Container className="py-4" style={{ maxWidth: '800px' }}>
@@ -100,7 +119,7 @@ export const ProductFormPage = () => {
           <Form onSubmit={handleSubmit}>
             <Row>
               <Col md={8}>
-                <Form.Group className="mb-3">
+                <Form.Group className="mb-3" controlId="product-name">
                   <Form.Label>Product Name</Form.Label>
                   <Form.Control
                     type="text"
@@ -111,7 +130,7 @@ export const ProductFormPage = () => {
                 </Form.Group>
               </Col>
               <Col md={4}>
-                <Form.Group className="mb-3">
+                <Form.Group className="mb-3" controlId="product-category">
                   <Form.Label>Category</Form.Label>
                   <Form.Select
                     required
@@ -127,7 +146,7 @@ export const ProductFormPage = () => {
               </Col>
             </Row>
 
-            <Form.Group className="mb-3">
+            <Form.Group className="mb-3" controlId="product-description">
               <Form.Label>Description</Form.Label>
               <Form.Control
                 as="textarea"
@@ -140,12 +159,12 @@ export const ProductFormPage = () => {
 
             <Row>
               <Col md={6}>
-                <Form.Group className="mb-4">
+                <Form.Group className="mb-4" controlId="product-price">
                   <Form.Label>Price ($)</Form.Label>
                   <Form.Control
                     type="number"
                     step="0.01"
-                    min="0"
+                    min="0.01"
                     required
                     value={formData.price}
                     onChange={(e) => setFormData({ ...formData, price: parseFloat(e.target.value) || 0 })}
@@ -153,7 +172,7 @@ export const ProductFormPage = () => {
                 </Form.Group>
               </Col>
               <Col md={6}>
-                <Form.Group className="mb-4">
+                <Form.Group className="mb-4" controlId="product-stock">
                   <Form.Label>Stock Quantity</Form.Label>
                   <Form.Control
                     type="number"

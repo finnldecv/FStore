@@ -10,7 +10,7 @@ FStore is an event-driven e-commerce platform: .NET 10 microservices (Catalog, B
 
 ```bash
 cp .env.example .env              # fill in every variable (SQL_SA_PASSWORD, JWT_SECRET_KEY base64 >= 32 bytes, RABBITMQ_*, ADMIN_*)
-docker compose up -d --build      # full stack: web :5173, gateway :5000 (/openapi), RabbitMQ UI :15672
+docker compose up -d --build      # full stack: web :5173, gateway :5000, RabbitMQ UI :15672
 
 dotnet build FStore.slnx
 dotnet test FStore.slnx           # integration tests use Testcontainers, so Docker must be running
@@ -20,7 +20,7 @@ cd src/Apps/FStore.Web
 npm run dev | build | lint | test   # `npm test` runs vitest; single file: npx vitest run path/to/file.test.tsx
 ```
 
-CI (`.github/workflows/ci.yml`) builds each csproj in Release and runs the test projects individually.
+CI (`.github/workflows/ci.yml`) builds and tests `FStore.slnx` once in Release, then runs the frontend lint, tests and build. Pushes to `master` also publish the images to GHCR; `docker-compose.prod.yml` runs them.
 
 ## Architecture
 
