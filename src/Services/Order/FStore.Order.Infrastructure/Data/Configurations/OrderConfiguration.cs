@@ -12,6 +12,7 @@ public class OrderConfiguration : IEntityTypeConfiguration<OrderEntity>
     builder.HasKey(o => o.Id);
 
     builder.Property(o => o.UserId).IsRequired();
+    builder.HasIndex(o => o.CheckoutId).IsUnique().HasFilter("[CheckoutId] IS NOT NULL");
     builder.Property(o => o.Status).HasConversion<int>().IsRequired();
     builder.Property(o => o.ShippingAddress).IsRequired().HasMaxLength(500);
     builder.Property(o => o.Notes).HasMaxLength(2000);

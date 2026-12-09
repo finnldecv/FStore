@@ -22,15 +22,17 @@ public class BasketCheckoutConsumer : IConsumer<BasketCheckoutEvent>
   {
     var evt = context.Message;
     _logger.LogInformation(
-        "Received checkout event for user {UserId} with {ItemCount} items",
-        evt.UserId, evt.Items.Count);
+        "Received checkout {CheckoutId} for user {UserId} with {ItemCount} items",
+        evt.CheckoutId, evt.UserId, evt.Items.Count);
 
     var command = new CreateOrderCommand(
         evt.UserId,
         evt.ShippingAddress,
         evt.Notes,
         evt.Items.Select(i => new CreateOrderItemDto(
-            i.ProductId, i.ProductName, i.UnitPrice, i.Quantity)).ToList());
+            i.ProductId, i.ProductName, i.UnitPrice, i.Quantity)).ToList(),
+        // An empty id is a legacy message from before CheckoutId existed: no deduplication.
+        evt.CheckoutId == Guid.Empty ? null : evt.CheckoutId);
 
     var order = await _mediator.Send(command, context.CancellationToken);
 

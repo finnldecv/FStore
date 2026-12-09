@@ -59,13 +59,16 @@ public class CheckoutBasketCommandHandler : IRequestHandler<CheckoutBasketComman
 
     var checkoutEvent = new BasketCheckoutEvent
     {
+      // Order creates at most one order per CheckoutId, so a redelivered or repeated publish is harmless.
+      CheckoutId = Guid.NewGuid(),
       UserId = request.UserId,
       ShippingAddress = request.ShippingAddress,
       Notes = request.Notes,
       Items = items
     };
 
-    // Publish first, then delete the cart (Phase 3 makes this safe with the outbox).
+    // Publish first, then delete the cart. Redis has no transaction with the bus, so if the delete fails
+    // the user keeps a cart whose checkout is already in flight; Order's CheckoutId idempotency absorbs it.
     await _eventBus.PublishAsync(checkoutEvent, ct);
 
     await _repository.DeleteBasketAsync(request.UserId);

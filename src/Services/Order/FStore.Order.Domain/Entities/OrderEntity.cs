@@ -6,6 +6,9 @@ namespace FStore.Order.Domain.Entities;
 public class OrderEntity : BaseEntity
 {
   public Guid UserId { get; set; }
+
+  /// <summary>Id of the basket checkout that produced this order. Null for orders created directly. Unique.</summary>
+  public Guid? CheckoutId { get; set; }
   public OrderStatus Status { get; private set; } = OrderStatus.Pending;
   public string? CancellationReason { get; private set; }
 

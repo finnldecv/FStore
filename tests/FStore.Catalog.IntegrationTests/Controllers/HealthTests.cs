@@ -19,4 +19,14 @@ public class HealthTests : IClassFixture<CatalogApiFactory>
     var response = await _client.GetAsync("/api/products");
     response.StatusCode.Should().Be(HttpStatusCode.OK);
   }
+
+  [Theory]
+  [InlineData("/health/live")]
+  [InlineData("/health/ready")]
+  public async Task HealthEndpointsAreAnonymousAndHealthy(string path)
+  {
+    var response = await _client.GetAsync(path);
+
+    response.StatusCode.Should().Be(HttpStatusCode.OK);
+  }
 }

@@ -1,3 +1,7 @@
+using FStore.Basket.Api;
+using FStore.Common.Database;
+using FStore.Common.Health;
+using FStore.Common.Observability;
 using FStore.Basket.Application;
 using FStore.Basket.Application.Consumers;
 using FStore.Basket.Infrastructure;
@@ -5,9 +9,11 @@ using FStore.Common.Auth;
 using FStore.Common.Middleware;
 using FStore.EventBus;
 using FStore.EventBus.Events;
-using MassTransit;
 
 var builder = WebApplication.CreateBuilder(args);
+
+builder.AddFStoreObservability("basket-api");
+builder.Services.AddFStoreDatabaseOptions(builder.Configuration);
 
 // Add services to the container.
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
@@ -23,40 +29,13 @@ builder.Services.AddInfrastructure(builder.Configuration);
 
 builder.Services.AddScoped<IEventBus, MassTransitEventBus>();
 
-builder.Services.AddMassTransit(x =>
-{
-  x.AddConsumers(typeof(FStore.Basket.Application.DependencyInjection).Assembly);
-  // Prefix queue names per service: two services consuming the same event must not share a queue.
-  x.SetEndpointNameFormatter(new KebabCaseEndpointNameFormatter("basket", false));
+builder.Services.AddFStoreMessaging(
+  builder.Configuration,
+  builder.Environment,
+  "basket",
+  typeof(FStore.Basket.Application.DependencyInjection).Assembly);
 
-  if (builder.Environment.IsEnvironment("Testing") ||
-  Environment.GetEnvironmentVariable("USE_IN_MEMORY_MASSTRANSIT") == "true")
-  {
-    x.UsingInMemory((context, cfg) =>
-    {
-      cfg.ConfigureEndpoints(context);
-    });
-  }
-  else
-  {
-    x.UsingRabbitMq((context, cfg) =>
-      {
-        var connectionString = builder.Configuration.GetConnectionString("RabbitMq");
-
-        if (connectionString != null && connectionString.StartsWith("rabbitmq://"))
-        {
-          var uri = new Uri(connectionString);
-          cfg.Host(uri);
-        }
-        else
-        {
-          cfg.Host(connectionString ?? "amqp://guest:guest@localhost:5672");
-        }
-
-        cfg.ConfigureEndpoints(context);
-      });
-  }
-});
+builder.Services.AddFStoreHealthChecks().AddFStoreRedisCheck();
 
 var app = builder.Build();
 
@@ -67,9 +46,11 @@ if (app.Environment.IsDevelopment())
 }
 
 //app.UseHttpsRedirection();
+app.UseFStoreRequestLogging();
 app.UseMiddleware<ExceptionMiddleware>();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
+app.MapFStoreHealth();
 
 app.Run();

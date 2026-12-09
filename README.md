@@ -93,6 +93,8 @@ Running a service outside Docker? Use `dotnet user-secrets` instead (examples in
 *   **Storefront:** [http://localhost:5173](http://localhost:5173)
 *   **API Gateway (OpenAPI):** [http://localhost:5000/openapi](http://localhost:5000/openapi)
 *   **RabbitMQ Management:** [http://localhost:15672](http://localhost:15672) (the `RABBITMQ_USER` / `RABBITMQ_PASS` you set in `.env`)
+*   **Health:** every API answers `/health/live` and `/health/ready` on its own port (for example `http://localhost:5003/health/ready`). Compose waits for healthy dependencies before starting the gateway.
+*   **Traces (optional):** `docker compose --profile observability up -d`, set `OTEL_EXPORTER_OTLP_ENDPOINT=http://seq:5341/ingest/otlp` in `.env`, then open [http://localhost:8081](http://localhost:8081) (Seq).
 
 ### Admin Account
 

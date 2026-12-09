@@ -1,3 +1,6 @@
+using FStore.Common.Database;
+using FStore.Common.Health;
+using FStore.Common.Observability;
 using FStore.Identity.Domain.Entities;
 using FStore.Common.Auth;
 using FStore.Identity.Infrastructure;
@@ -10,6 +13,9 @@ using Microsoft.AspNetCore.DataProtection;
 using FStore.Identity.Domain.Constants;
 
 var builder = WebApplication.CreateBuilder(args);
+
+builder.AddFStoreObservability("identity-api");
+builder.Services.AddFStoreDatabaseOptions(builder.Configuration);
 
 // Add services to the container.
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
@@ -30,13 +36,14 @@ builder.Services.AddIdentityCore<ApplicationUser>()
   .AddDefaultTokenProviders()
   .AddSignInManager();
 
+builder.Services.AddFStoreHealthChecks().AddFStoreDbCheck<IdentityDbContext>();
+
 var app = builder.Build();
+
+await app.MigrateIfEnabledAsync<IdentityDbContext>();
 
 using (var scope = app.Services.CreateScope())
 {
-  var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
-  await db.Database.MigrateAsync();
-
   var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
   var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
 
@@ -88,9 +95,11 @@ using (var scope = app.Services.CreateScope())
   }
 
   // app.UseHttpsRedirection();
+  app.UseFStoreRequestLogging();
   app.UseMiddleware<ExceptionMiddleware>();
   app.UseAuthentication();
   app.UseAuthorization();
   app.MapControllers();
+  app.MapFStoreHealth();
   app.Run();
 }

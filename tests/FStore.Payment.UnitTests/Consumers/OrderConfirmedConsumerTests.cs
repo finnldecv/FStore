@@ -2,6 +2,7 @@ using AwesomeAssertions;
 using FStore.EventBus;
 using FStore.EventBus.Events;
 using FStore.Payment.Application.Consumers;
+using FStore.Payment.Application.Gateways;
 using FStore.Payment.Infrastructure.Data;
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
@@ -34,7 +35,7 @@ public class OrderConfirmedConsumerTests
     var bus = Substitute.For<IEventBus>();
     var evt = Order(10000m);
 
-    await new OrderConfirmedConsumer(db, bus, NullLogger<OrderConfirmedConsumer>.Instance).Consume(Ctx(evt));
+    await new OrderConfirmedConsumer(db, new MockPaymentGateway(), bus, NullLogger<OrderConfirmedConsumer>.Instance).Consume(Ctx(evt));
 
     (await db.PaymentRecords.SingleAsync()).Status.Should().Be("Success");
     await bus.Received(1).PublishAsync(
@@ -49,7 +50,7 @@ public class OrderConfirmedConsumerTests
     var bus = Substitute.For<IEventBus>();
     var evt = Order(10000.01m);
 
-    await new OrderConfirmedConsumer(db, bus, NullLogger<OrderConfirmedConsumer>.Instance).Consume(Ctx(evt));
+    await new OrderConfirmedConsumer(db, new MockPaymentGateway(), bus, NullLogger<OrderConfirmedConsumer>.Instance).Consume(Ctx(evt));
 
     (await db.PaymentRecords.SingleAsync()).Status.Should().Be("Failed");
     await bus.Received(1).PublishAsync(
@@ -60,20 +61,33 @@ public class OrderConfirmedConsumerTests
   [Theory]
   [InlineData(100)]
   [InlineData(20000)]
-  public async Task SecondDeliveryCreatesNoSecondRecordAndRepublishesSameResult(int total)
+  public async Task SecondDeliveryRecordsOnePaymentAndChargesAndPublishesOnce(int total)
   {
     using var db = NewDb();
     var bus = Substitute.For<IEventBus>();
-    var consumer = new OrderConfirmedConsumer(db, bus, NullLogger<OrderConfirmedConsumer>.Instance);
+    var gateway = Substitute.For<IPaymentGateway>();
+    gateway.ChargeAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<decimal>(), Arg.Any<CancellationToken>())
+      .Returns(new PaymentResult(total <= 10000, null));
+    var consumer = new OrderConfirmedConsumer(db, gateway, bus, NullLogger<OrderConfirmedConsumer>.Instance);
     var evt = Order(total);
-    var expectSuccess = total <= 10000;
 
     await consumer.Consume(Ctx(evt));
     await consumer.Consume(Ctx(evt));
 
     (await db.PaymentRecords.CountAsync()).Should().Be(1);
-    await bus.Received(2).PublishAsync(
-      Arg.Is<PaymentProcessedEvent>(e => e.OrderId == evt.OrderId && e.IsSuccessful == expectSuccess),
-      Arg.Any<CancellationToken>());
+    await gateway.Received(1).ChargeAsync(evt.OrderId, evt.UserId, evt.TotalAmount, Arg.Any<CancellationToken>());
+    await bus.Received(1).PublishAsync(Arg.Any<PaymentProcessedEvent>(), Arg.Any<CancellationToken>());
+  }
+
+  [Theory]
+  [InlineData(0.01, true)]
+  [InlineData(10000, true)]
+  [InlineData(10000.01, false)]
+  public async Task MockGatewayKeepsTheApproveDeclineRule(double amount, bool approved)
+  {
+    var result = await new MockPaymentGateway().ChargeAsync(Guid.NewGuid(), Guid.NewGuid(), (decimal)amount);
+
+    result.IsSuccessful.Should().Be(approved);
+    (result.FailureReason is null).Should().Be(approved);
   }
 }

@@ -51,6 +51,24 @@ public class CheckoutBasketCommandHandlerTests
   }
 
   [Fact]
+  public async Task EachCheckoutCarriesANewNonEmptyCheckoutId()
+  {
+    CartHas();
+    _catalog.GetProductAsync(_productId, true, Arg.Any<CancellationToken>())
+      .Returns(new CatalogProduct(_productId, "Laptop", 10m, 5));
+    var ids = new List<Guid>();
+    await _eventBus.PublishAsync(Arg.Do<BasketCheckoutEvent>(e => ids.Add(e.CheckoutId)), Arg.Any<CancellationToken>());
+    ids.Clear();
+
+    await _handler.Handle(new CheckoutBasketCommand(_userId, "1 Main St", null), CancellationToken.None);
+    await _handler.Handle(new CheckoutBasketCommand(_userId, "1 Main St", null), CancellationToken.None);
+
+    ids.Should().HaveCount(2);
+    ids.Should().OnlyContain(id => id != Guid.Empty);
+    ids.Distinct().Should().HaveCount(2);
+  }
+
+  [Fact]
   public async Task ReFetchesWithTheCacheBypassed()
   {
     CartHas();

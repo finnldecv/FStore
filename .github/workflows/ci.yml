@@ -87,6 +87,16 @@ jobs:
           dotnet test tests/FStore.Common.UnitTests/FStore.Common.UnitTests.csproj
           --no-build --configuration Release --verbosity normal
 
+      - name: Run EventBus unit tests
+        run: >
+          dotnet test tests/FStore.EventBus.UnitTests/FStore.EventBus.UnitTests.csproj
+          --no-build --configuration Release --verbosity normal
+
+      - name: Run Payment unit tests
+        run: >
+          dotnet test tests/FStore.Payment.UnitTests/FStore.Payment.UnitTests.csproj
+          --no-build --configuration Release --verbosity normal
+
       - name: Run Identity unit tests
         run: >
           dotnet test tests/FStore.Identity.UnitTests/FStore.Identity.UnitTests.csproj

@@ -7,7 +7,8 @@ public record CreateOrderCommand(
   Guid UserId,
   string ShippingAddress,
   string? Notes,
-  List<CreateOrderItemDto> Items
+  List<CreateOrderItemDto> Items,
+  Guid? CheckoutId = null
 ) : IRequest<OrderDto>;
 
 public record CreateOrderItemDto(

@@ -2,6 +2,7 @@ FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 
 COPY ["src/BuildingBlocks/FStore.Common/FStore.Common.csproj", "src/BuildingBlocks/FStore.Common/"]
+COPY ["src/BuildingBlocks/FStore.EventBus/FStore.EventBus.csproj", "src/BuildingBlocks/FStore.EventBus/"]
 COPY ["src/Services/Payment/FStore.Payment.Domain/FStore.Payment.Domain.csproj", "src/Services/Payment/FStore.Payment.Domain/"]
 COPY ["src/Services/Payment/FStore.Payment.Application/FStore.Payment.Application.csproj", "src/Services/Payment/FStore.Payment.Application/"]
 COPY ["src/Services/Payment/FStore.Payment.Infrastructure/FStore.Payment.Infrastructure.csproj", "src/Services/Payment/FStore.Payment.Infrastructure/"]

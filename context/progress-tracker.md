@@ -6,11 +6,12 @@ change.
 ## Current Phase
 
 - Phase 1 (checkout works end to end): the checkout saga (spec 01, U1–U8) is implemented, verified and committed (`74444c2`), and the gateway JWT validation and route policies are committed (`e1a6345`). The `Jwt:*` standardisation was finished in spec 02 U2.
-- Phase 2 (security): spec 02 is committed (`40c0c20`). Spec 03 (`03-session-update.md`: refresh tokens, in-memory token, rate limiting, nginx headers, U1–U4) is implemented and verified on Docker, **not committed yet**.
+- Phase 2 (security): spec 02 is committed (`40c0c20`). Spec 03 (`03-session-update.md`: refresh tokens, in-memory token, rate limiting, nginx headers, U1–U4) is committed (`1bacfdf`).
+- Phase 3 (reliability and shared code) is split in two specs: `04-reliability.md` (outbox/inbox, idempotency, retry/DLQ, health, observability, migration flag; U1–U10) and `05-shared-code.md` (shared messaging extension, shared `ValidationBehavior`). Spec 04 is implemented (not committed); it needed only `05` U1 (`AddFStoreMessaging`) first, the rest of 05 follows.
 
 ## Current Goal
 
-- Review and commit spec 03 as the Phase 2 part-2 commit, then start Phase 3 (reliability and shared code).
+- Review and commit spec 04 as the Phase 3 part-1 commit, then finish spec 05 (U4–U6: move `ValidationBehavior` to `FStore.Common`, register it in Basket, verification and docs).
 
 ## Completed
 
@@ -41,13 +42,26 @@ change.
   - U3 Frontend: `api/session.ts` (in-memory token, one shared refresh, `endSession`), `api/client.ts` (`withCredentials`, 401 interceptor that retries once, no loop), `AuthContext` (silent refresh with a loading spinner, async `logout`), `api/auth.ts` removed. Tests: `api/client.test.ts`, `AuthContext.test.tsx`.
   - U4 verified on Docker (separate `fstore-verify` project, now removed): cookie is `HttpOnly; Secure; SameSite=Strict; Path=/identity/api/auth`; refresh rotates; reusing a used token gives 401 and the newest token then also fails; logout makes refresh 401; already-issued access JWTs stay valid until expiry; the login limit returns 429 with `Retry-After: 60`; web responses carry CSP, nosniff, frame, referrer, permissions and HSTS headers on `/`, `/index.html` and 404s. Not checked in a real browser: the silent refresh on reload is covered by the unit tests only.
   - Tests: Identity unit (login, refresh, logout handlers) and integration (`RefreshTokenTests`: cookie flags, rotation, hash only, reuse, parallel refresh, logout, expired, locked out). `dotnet test FStore.slnx` and `npm run lint / test / build` pass.
+- **Feature spec 04, reliability (U1–U10), implemented 2026-12-09, not committed yet:**
+  - Spec 05 U1 first (04 depends on it): `AddFStoreMessaging(config, env, serviceName, consumersAssembly, configureOutbox, configureRetry)` in `FStore.EventBus` (`serviceName` added to the spec signature for the queue prefix). Typed `RabbitMqOptions` from `ConnectionStrings:RabbitMq`, validated on start. Throws if the assembly has no consumers, logs the consumer list on start, in-memory transport in `Testing` / `USE_IN_MEMORY_MASSTRANSIT`. Catalog, Order, Payment and Basket call it and their own `AddMassTransit` blocks are gone (this also covers the 05 U2/U3 switch; 05 U4–U6 are still open). New `tests/FStore.EventBus.UnitTests` (in `FStore.slnx` and CI).
+  - U1: `BasketCheckoutEvent.CheckoutId` (additive); Basket sets a new Guid per checkout.
+  - U2/U3 Order: `AddFStoreOutbox<OrderDbContext>()` (outbox plus inbox on the endpoints, 7-day retention), `OrderEntity.CheckoutId` with a unique filtered index, migration `AddOutboxAndCheckoutId`. `CreateOrderCommandHandler` is idempotent on `CheckoutId` (lookup, plus a caught unique violation on a race); it now publishes **before** `SaveChanges` so the event lands in the outbox row of the same save. An empty `CheckoutId` is a legacy message.
+  - U4 Catalog: outbox, migration `AddOutboxInbox`. The per-consumer retry definitions were removed (the shared policy covers `DbUpdateConcurrencyException`). `OrderCreatedConsumer` detaches only the `Product` entries on a stock failure instead of `ChangeTracker.Clear()`, which would also drop the inbox row.
+  - U5 Payment: `IPaymentGateway` / `MockPaymentGateway` (same decline rule, in `Payment.Application/Gateways`), outbox, unique index on `PaymentRecords.OrderId`, migration `AddOutboxInboxAndUniqueOrderId`. A second delivery for a paid order is skipped with no charge and no new event. Payment now calls `AddApplication()`. The Payment Dockerfile copies the EventBus csproj.
+  - U6 retry: 5 attempts in total, exponential 200 ms to 5 s; validation, `NotFound`, `Conflict`, `App` and `Unauthorized` exceptions are not retried; the rest ends in `<queue>_error`. Delayed redelivery dropped (Q2).
+  - U7 health: `/health/live` and `/health/ready` on every API and the gateway (`FStore.Common/Health`). Ready = DbContext check, Redis check (Basket), MassTransit bus; Degraded counts as 503 (MassTransit reports a lost broker as Degraded). Compose healthchecks through bash `/dev/tcp`, `depends_on: service_healthy` for the gateway and for Basket on Catalog.
+  - U8 observability: `AddFStoreObservability` (Serilog, JSON outside Development, `TraceId` / `Service` on every line; OpenTelemetry for ASP.NET Core, HttpClient, EF Core and the `MassTransit` source; OTLP only when `OTEL_EXPORTER_OTLP_ENDPOINT` is set; outbox polling queries filtered out). Optional Seq container, compose profile `observability`.
+  - U9 `Database:MigrateOnStartup` (`DatabaseOptions`, `MigrateIfEnabledAsync<TContext>`; invalid value stops the app), used by Catalog, Order, Payment and Identity.
+  - U10 verified on Docker (separate `fstore-verify` project on shifted ports, since removed): all APIs healthy and the gateway started last; with RabbitMQ stopped `/health/ready` is 503 and `/health/live` 200; with RabbitMQ stopped `POST /api/orders` saved the order and one `OutboxMessage` row, and after RabbitMQ returned the event was delivered and the saga continued; a replayed `BasketCheckoutEvent` (new message id, same `CheckoutId`) left one order and a replayed `OrderConfirmedEvent` left one payment; nothing stayed in any queue after normal checkouts; one checkout is a single trace over gateway, Basket, Catalog, Order and Payment in Seq; with the flag off the service starts, does not migrate and does not create the database. The real-broker `_error` scenario was **not** run; it is covered by the in-memory tests (`AlwaysFailingConsumerIsRetriedFiveTimesThenFaulted`, `ErrorsThatCanNeverSucceedAreNotRetried`).
+  - Tests added: EventBus (11: options, no-consumers throw, consumer registration, retry then success, five attempts then fault, no retry for `NotFound`), Order handler (duplicate `CheckoutId`), Payment (one charge and one event for two deliveries, gateway rule), Basket (distinct `CheckoutId`), Common (`DatabaseOptions`), Catalog integration (inbox dedupes a repeated `MessageId`, reservation event is delivered from the outbox, health endpoints). `dotnet build` and `dotnet test FStore.slnx` pass.
 - **Things found and fixed beyond the written spec** (needed for the saga to work):
   - Catalog and Basket both consume `OrderCancelledEvent` and shared one `OrderCancelled` queue, so they would have competed for each message. Every service now sets `KebabCaseEndpointNameFormatter("<service>", false)`, giving queues like `catalog-order-cancelled`, `basket-order-cancelled`, `order-stock-reserved`, `payment-order-confirmed`. Old PascalCase queues on an existing broker are orphans and should be deleted.
   - Catalog never ran `MigrateAsync()` at startup (the other services do), so a fresh Docker run had no Catalog schema and the new migration would never apply. Added it to `FStore.Catalog.Api/Program.cs`.
 
 ## In Progress
 
-- Spec 03 is implemented but **not committed**.
+- Spec 04 is implemented and verified but **not committed**.
+- Spec 04 open questions, answered by assumption (user may change): Q1 inbox/outbox retention **7 days**; Q2 **no delayed-message plugin**, so delayed redelivery is dropped and only immediate exponential retries are used (the spec allows this); Q3 **Seq** as the optional compose profile (`observability`).
 - Spec 02 assumptions used (open questions not yet answered by the user): another user's order returns 404 (Q1), a basket quantity above stock is rejected with 400 (Q2), nobody can self-register as Admin and the role is never read from the request body (Q3, verified: `RegisterCommand` has no role field).
 - Spec 01 assumptions (see Open Questions) still stand: `Paid` is the new success status, no refund on cancelling a paid order, the cart is restored on every cancel.
 
@@ -55,7 +69,7 @@ change.
 
 Phase 1 units 2–7 below are done (see Completed: spec `context/feature-specs/01-saga-update.md`, which also fixed the compose `__` typo from unit 1). Unit 8 (route policies) is committed. Unit 1's `Jwt:*` standardisation is folded into spec 02 U2.
 
-Phase 2 (security) is split in two specs. Both are implemented (spec 02 committed, spec 03 awaiting commit). Next is Phase 3.
+Phase 2 (security) is done (specs 02 and 03 committed). Phase 3: spec 04 is implemented (uncommitted); spec 05 has U1–U3 done through spec 04, U4–U6 remain.
 
 Phase 1 units, in order (all done; unit 1's `Jwt:*` standardisation and the compose fix landed with spec 02, unit 8 in commit `e1a6345`):
 
@@ -72,6 +86,11 @@ Later phases: Phase 2 Security, Phase 3 Reliability and shared code, Phase 4 CI,
 
 ## Open Questions
 
+- **Spec 04 follow-ups:**
+  - Basket has no outbox, so with RabbitMQ down checkout returns 504 (the publish times out). If the broker comes back the event can still be delivered and an order created even though the user saw an error. Order's `CheckoutId` check keeps it to one order. Decide whether Basket should fail faster or report this differently.
+  - Q1 (7-day outbox/inbox retention), Q2 (no delayed redelivery) and Q3 (Seq) were answered by assumption; change them if you prefer otherwise. Compose already pins `datalust/seq:2024.3`.
+  - Existing `PaymentRecords` with duplicate `OrderId` would make the new unique-index migration fail. None were seen locally; check production data first.
+  - The `_error` queue needs a runbook (how to inspect and replay) in Phase 4.
 - **Spec 03 questions, answered by assumption (user may change):**
   - Q1 parallel refresh from two tabs: **(a) strict**. One tab can be logged out when both refresh at once.
   - Q2 access-token lifetime: resolved in the spec (15 min, no per-request revocation check).
@@ -135,7 +154,7 @@ Security spec decisions (D1–D7, `context/feature-specs/02-security-update.md` 
   4. Optionally purge the old values from history with `git filter-repo` and force-push. Treat them as compromised either way.
   5. Create `.env` from `.env.example` (it needs `RABBITMQ_USER/PASS` and `ADMIN_EMAIL/PASSWORD` now, and `JWT_SECRET_KEY`). The existing `.env` in the working directory was not touched.
 - `src/Apps/FStore.Web/src/index.css` still holds leftover Vite starter styles (`#root` fixed width, centred text, `.hero`). Clean it up in Phase 4.
-- CI currently runs no Payment or gateway tests. Phase 4 adds them. (`FStore.Payment.UnitTests` now exists and is in `FStore.slnx`, but check `.github/workflows/ci.yml` picks it up.)
+- CI now runs the Payment and EventBus unit tests. There are still no gateway tests (Phase 4).
 - A stack started before spec 02 (`fstore-*` containers) still runs the old code and old `JwtSettings` env. Rebuild it with `docker compose up -d --build` after creating a new `.env`. Spec 02 was verified in a separate `fstore-verify` project on ports 25000+, now removed.
 - `CatalogApiFactory` (Catalog integration tests) ignores the table `_EFMigrationsHistory` in Respawn, but the real name is `__EFMigrationsHistory`, so migration history is wiped between tests. Harmless today; fix it with the Phase 4 test work.
 - Docker Desktop on this machine sometimes fails to forward host port `5004` (Identity) while the container is healthy. It's an environment glitch, not a code issue.

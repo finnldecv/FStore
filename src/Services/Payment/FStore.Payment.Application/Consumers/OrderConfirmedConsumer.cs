@@ -1,5 +1,6 @@
 using FStore.EventBus;
 using FStore.EventBus.Events;
+using FStore.Payment.Application.Gateways;
 using FStore.Payment.Domain.Entities;
 using FStore.Payment.Infrastructure.Data;
 using MassTransit;
@@ -11,12 +12,14 @@ namespace FStore.Payment.Application.Consumers;
 public class OrderConfirmedConsumer : IConsumer<OrderConfirmedEvent>
 {
   private readonly PaymentDbContext _db;
+  private readonly IPaymentGateway _gateway;
   private readonly IEventBus _eventBus;
   private readonly ILogger<OrderConfirmedConsumer> _logger;
 
-  public OrderConfirmedConsumer(PaymentDbContext db, IEventBus eventBus, ILogger<OrderConfirmedConsumer> logger)
+  public OrderConfirmedConsumer(PaymentDbContext db, IPaymentGateway gateway, IEventBus eventBus, ILogger<OrderConfirmedConsumer> logger)
   {
     _db = db;
+    _gateway = gateway;
     _eventBus = eventBus;
     _logger = logger;
   }
@@ -26,26 +29,21 @@ public class OrderConfirmedConsumer : IConsumer<OrderConfirmedEvent>
     var evt = context.Message;
     _logger.LogInformation("Processing payment for Order {OrderId} Amount: {Amount}", evt.OrderId, evt.TotalAmount);
 
-    // Idempotency: never charge twice for the same order. Re-publish the stored result instead.
-    var existing = await _db.PaymentRecords
+    // Idempotency: never charge twice for the same order. The unique index on OrderId is the final guard;
+    // the result event is already protected by the outbox and inbox, so nothing is published again.
+    var alreadyProcessed = await _db.PaymentRecords
       .AsNoTracking()
-      .FirstOrDefaultAsync(p => p.OrderId == evt.OrderId, context.CancellationToken);
+      .AnyAsync(p => p.OrderId == evt.OrderId, context.CancellationToken);
 
-    if (existing is not null)
+    if (alreadyProcessed)
     {
-      _logger.LogInformation("Payment for Order {OrderId} already processed ({Status}); re-publishing result", evt.OrderId, existing.Status);
-      await _eventBus.PublishAsync(new PaymentProcessedEvent
-      {
-        OrderId = existing.OrderId,
-        IsSuccessful = existing.Status == "Success",
-        FailureReason = existing.FailureReason
-      }, context.CancellationToken);
+      _logger.LogInformation("Payment for Order {OrderId} already processed; skipping", evt.OrderId);
       return;
     }
 
-    // MOCK PAYMENT LOGIC: Decline if over $10,000
-    bool isSuccess = evt.TotalAmount <= 10000m;
-    string? failureReason = isSuccess ? null : "Credit card declined (Amount exceeds limit).";
+    var charge = await _gateway.ChargeAsync(evt.OrderId, evt.UserId, evt.TotalAmount, context.CancellationToken);
+    var isSuccess = charge.IsSuccessful;
+    var failureReason = charge.FailureReason;
 
     var payment = new PaymentRecord
     {
@@ -57,14 +55,15 @@ public class OrderConfirmedConsumer : IConsumer<OrderConfirmedEvent>
     };
 
     _db.PaymentRecords.Add(payment);
-    await _db.SaveChangesAsync(context.CancellationToken);
 
-    // Publish the result
+    // Result goes to the outbox and is stored by the same save as the payment record.
     await _eventBus.PublishAsync(new PaymentProcessedEvent
     {
       OrderId = evt.OrderId,
       IsSuccessful = isSuccess,
       FailureReason = failureReason
     }, context.CancellationToken);
+
+    await _db.SaveChangesAsync(context.CancellationToken);
   }
 }

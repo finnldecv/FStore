@@ -1,3 +1,5 @@
+using FStore.Common.Health;
+using FStore.Common.Observability;
 using System.Net;
 using System.Threading.RateLimiting;
 using FStore.ApiGateway;
@@ -6,6 +8,8 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.Options;
 
 var builder = WebApplication.CreateBuilder(args);
+
+builder.AddFStoreObservability("apigateway");
 
 builder.Services.AddReverseProxy()
     .LoadFromConfig(builder.Configuration.GetSection("ReverseProxy"));
@@ -109,15 +113,20 @@ builder.Services.AddCors(options =>
   });
 });
 
+// Liveness only: the gateway has no dependency of its own to probe.
+builder.Services.AddFStoreHealthChecks();
+
 var app = builder.Build();
 
 if (trustForwardedHeaders)
   app.UseForwardedHeaders();
 
+app.UseFStoreRequestLogging();
 app.UseCors("Frontend");
 app.UseRateLimiter();
 app.UseRouting();
 app.UseAuthentication();
 app.UseAuthorization();
+app.MapFStoreHealth();
 app.MapReverseProxy();
 app.Run();

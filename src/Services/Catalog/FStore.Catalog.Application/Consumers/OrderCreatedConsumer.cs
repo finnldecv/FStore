@@ -60,7 +60,11 @@ public class OrderCreatedConsumer : IConsumer<OrderCreatedEvent>
     if (shortOf.Count > 0)
     {
       // All or nothing: discard the in-memory stock changes of the products that did fit.
-      _db.ChangeTracker.Clear();
+      // Detach only the products: the inbox filter also tracks its own state in this context.
+      foreach (var entry in _db.ChangeTracker.Entries<Product>().ToList())
+      {
+        entry.State = EntityState.Detached;
+      }
 
       _logger.LogWarning("Insufficient stock for order {OrderId}: {Products}", evt.OrderId, shortOf);
       await _eventBus.PublishAsync(new StockReservationFailedEvent

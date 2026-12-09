@@ -63,6 +63,55 @@ public class StockReservationTests : IClassFixture<CatalogApiFactory>, IAsyncLif
     (await db.Products.AsNoTracking().SingleAsync(p => p.Id == productId)).StockQuantity.Should().Be(0);
   }
 
+  [Fact]
+  public async Task SameMessageDeliveredTwiceIsHandledOnceByTheInbox()
+  {
+    var productId = await SeedProductAsync(stock: 5);
+    var bus = _factory.Services.GetRequiredService<IBus>();
+    var messageId = Guid.NewGuid();
+    var evt = OrderFor(Guid.NewGuid(), productId) with
+    {
+      Items = new List<OrderCreatedItem> { new() { ProductId = productId, Quantity = 2 } }
+    };
+
+    await bus.Publish(evt, ctx => ctx.MessageId = messageId);
+    await WaitUntilAsync(async () => await CountReservationsAsync() >= 1);
+    await bus.Publish(evt, ctx => ctx.MessageId = messageId);
+
+    // The duplicate is recognised by its MessageId: the inbox row counts two receives.
+    using var scope = _factory.Services.CreateScope();
+    var db = scope.ServiceProvider.GetRequiredService<CatalogDbContext>();
+    await WaitUntilAsync(async () => await db.Database
+      .SqlQuery<int>($"SELECT ISNULL(MAX(ReceiveCount), 0) AS [Value] FROM InboxState WHERE MessageId = {messageId}")
+      .SingleAsync() >= 2);
+
+    (await db.StockReservations.CountAsync()).Should().Be(1);
+    (await db.Products.AsNoTracking().SingleAsync(p => p.Id == productId)).StockQuantity.Should().Be(3);
+  }
+
+  [Fact]
+  public async Task ReservationEventIsDeliveredFromTheOutbox()
+  {
+    var productId = await SeedProductAsync(stock: 5);
+    var bus = _factory.Services.GetRequiredService<IBus>();
+    var orderId = Guid.NewGuid();
+    var seen = new TaskCompletionSource<StockReservedEvent>(TaskCreationOptions.RunContinuationsAsynchronously);
+    var handle = bus.ConnectReceiveEndpoint($"test-stock-reserved-{orderId}", e =>
+      e.Handler<StockReservedEvent>(ctx =>
+      {
+        if (ctx.Message.OrderId == orderId) seen.TrySetResult(ctx.Message);
+        return Task.CompletedTask;
+      }));
+    await handle.Ready;
+
+    await bus.Publish(OrderFor(orderId, productId));
+
+    // Written to the outbox with the reservation, then sent by the delivery service.
+    var evt = await seen.Task.WaitAsync(TimeSpan.FromSeconds(20));
+    evt.OrderId.Should().Be(orderId);
+    await handle.StopAsync();
+  }
+
   private static OrderCreatedEvent OrderFor(Guid orderId, Guid productId) => new()
   {
     OrderId = orderId,
