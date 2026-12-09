@@ -1,8 +1,12 @@
 using FluentValidation;
 using MediatR;
 
-namespace FStore.Order.Application.Behaviors;
+namespace FStore.Common.Behaviors;
 
+/// <summary>
+/// MediatR pipeline behavior that runs every <see cref="IValidator{T}"/> registered for the request
+/// and throws a <see cref="ValidationException"/> (mapped to 400 by ExceptionMiddleware) on failure.
+/// </summary>
 public class ValidationBehavior<TRequest, TResponse>
     : IPipelineBehavior<TRequest, TResponse>
     where TRequest : IRequest<TResponse>

@@ -153,6 +153,17 @@ public class BasketControllerTests : IClassFixture<BasketApiFactory>
   }
 
   [Fact]
+  public async Task CheckoutWithAnInvalidAddressFailsValidationWithBadRequest()
+  {
+    var client = _factory.CreateClientFor(Guid.NewGuid());
+
+    var checkout = await client.PostAsJsonAsync("/api/basket/checkout", new { shippingAddress = new string('x', 501) });
+
+    checkout.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    (await checkout.Content.ReadAsStringAsync()).Should().Contain("Validation Failed");
+  }
+
+  [Fact]
   public async Task AnExpiredOrForgedTokenIsUnauthorized()
   {
     var client = _factory.CreateClient();

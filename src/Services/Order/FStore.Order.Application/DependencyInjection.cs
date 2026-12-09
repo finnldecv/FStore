@@ -1,5 +1,5 @@
 using System.Reflection;
-using FStore.Order.Application.Behaviors;
+using FStore.Common.Behaviors;
 using FluentValidation;
 using MediatR;
 using Microsoft.Extensions.DependencyInjection;
@@ -14,7 +14,7 @@ public static class DependencyInjection
 
     services.AddMediatR(assembly);
 
-    services.AddTransient(typeof(IPipelineBehavior<,>), typeof(ValidationBehavior<,>));
+    services.AddValidationBehavior();
 
     services.AddValidatorsFromAssembly(assembly);
 

@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\FStore.Basket.Domain\FStore.Basket.Domain.csproj" />
+    <ProjectReference Include="..\..\..\BuildingBlocks\FStore.Common\FStore.Common.csproj" />
     <ProjectReference Include="..\..\..\BuildingBlocks\FStore.EventBus\FStore.EventBus.csproj" />
     <ProjectReference Include="..\FStore.Basket.Infrastructure\FStore.Basket.Infrastructure.csproj" />
   </ItemGroup>
