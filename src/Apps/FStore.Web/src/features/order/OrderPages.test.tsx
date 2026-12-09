@@ -10,6 +10,11 @@ import type { Order } from '../../api/order';
 
 vi.mock('../../api/order', () => ({ getMyOrders: vi.fn(), getOrderById: vi.fn(), cancelOrder: vi.fn() }));
 
+let currentUser = 'u1';
+vi.mock('../auth/AuthContext', () => ({
+  useAuth: () => ({ userId: currentUser, email: 'test@test.com', isAdmin: false }),
+}));
+
 const wrap = (ui: React.ReactNode, path = '/') =>
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -31,9 +36,32 @@ const order = (over: Partial<Order> = {}): Order => ({
   ...over,
 });
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+  vi.clearAllMocks();
+  currentUser = 'u1';
+});
 
 describe('OrderHistoryPage', () => {
+  it('does not show a previous user\'s cached orders to the next user on the same QueryClient', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 60_000 } } });
+    const ui = (
+      <QueryClientProvider client={client}>
+        <MemoryRouter><OrderHistoryPage /></MemoryRouter>
+      </QueryClientProvider>
+    );
+
+    vi.mocked(getMyOrders).mockResolvedValue([order({ id: 'aaaaaaaa-owned-by-A' })]);
+    const first = render(ui);
+    expect(await screen.findByText(/aaaaaaaa/)).toBeInTheDocument();
+    first.unmount();
+
+    currentUser = 'u2';
+    vi.mocked(getMyOrders).mockResolvedValue([]);
+    render(ui);
+    expect(screen.queryByText(/aaaaaaaa/)).not.toBeInTheDocument();
+    expect(await screen.findByText(/No orders yet/i)).toBeInTheDocument();
+  });
+
   it('lists orders with the status badge variant from ui-context', async () => {
     vi.mocked(getMyOrders).mockResolvedValue([
       order({ id: 'a-1', status: 'Pending' }),

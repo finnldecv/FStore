@@ -5,25 +5,27 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { cancelOrder, getOrderById } from "../../api/order";
 import { OrderStatusBadge } from "./orderStatus";
 import { canCancelOrder } from "./orderRules";
+import { useAuth } from "../auth/AuthContext";
 
 export const OrderDetailPage = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { userId } = useAuth();
   const [cancelError, setCancelError] = useState<string | null>(null);
 
   const { data: order, isLoading, error } = useQuery({
-    queryKey: ['order', id],
+    queryKey: ['order', userId, id],
     queryFn: () => getOrderById(id!),
-    enabled: !!id,
+    enabled: !!id && !!userId,
   })
 
   const cancelMutation = useMutation({
     mutationFn: () => cancelOrder(id!, 'Cancelled by customer'),
     onSuccess: () => {
       setCancelError(null);
-      queryClient.invalidateQueries({ queryKey: ['order', id] });
-      queryClient.invalidateQueries({ queryKey: ['orders'] });
+      queryClient.invalidateQueries({ queryKey: ['order', userId, id] });
+      queryClient.invalidateQueries({ queryKey: ['orders', userId] });
     },
     onError: () => setCancelError('The order could not be cancelled.'),
   });

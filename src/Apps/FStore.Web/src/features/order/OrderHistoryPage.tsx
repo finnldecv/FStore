@@ -3,11 +3,14 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { getMyOrders } from '../../api/order';
 import { OrderStatusBadge } from './orderStatus';
+import { useAuth } from '../auth/AuthContext';
 
 export const OrderHistoryPage = () => {
+  const { userId } = useAuth();
   const { data: orders, isLoading, error } = useQuery({
-    queryKey: ['orders'],
+    queryKey: ['orders', userId],
     queryFn: getMyOrders,
+    enabled: !!userId,
   });
 
   if (isLoading) {
