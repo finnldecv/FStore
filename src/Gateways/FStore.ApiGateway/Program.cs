@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
@@ -7,27 +8,18 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddReverseProxy()
     .LoadFromConfig(builder.Configuration.GetSection("ReverseProxy"));
 
-var jwtKey = builder.Configuration["JwtSettings:Key"];
+var jwtSection = builder.Configuration.GetSection("JwtSettings");
 
-if (string.IsNullOrWhiteSpace(jwtKey))
-{
-  throw new InvalidOperationException(
-      "JWT configuration missing: JwtSettings:Key"
-  );
-}
+var issuer = jwtSection["Issuer"]
+    ?? throw new InvalidOperationException("JWT Issuer missing.");
 
-byte[] keyBytes;
+var audience = jwtSection["Audience"]
+    ?? throw new InvalidOperationException("JWT Audience missing.");
 
-try
-{
-  keyBytes = Convert.FromBase64String(jwtKey);
-}
-catch (FormatException)
-{
-  throw new InvalidOperationException(
-      "JwtSettings:Key must be a valid Base64 string."
-  );
-}
+var signingKeyBase64 = jwtSection["Key"]
+    ?? throw new InvalidOperationException("JWT Signing Key missing.");
+
+var keyBytes = Convert.FromBase64String(signingKeyBase64);
 
 if (keyBytes.Length < 32)
 {
@@ -36,8 +28,17 @@ if (keyBytes.Length < 32)
   );
 }
 
+var signingKey = new SymmetricSecurityKey(keyBytes);
+
 builder.Services
-    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddAuthentication(options =>
+    {
+      options.DefaultAuthenticateScheme =
+          JwtBearerDefaults.AuthenticationScheme;
+
+      options.DefaultChallengeScheme =
+          JwtBearerDefaults.AuthenticationScheme;
+    })
     .AddJwtBearer(options =>
     {
       options.MapInboundClaims = false;
@@ -46,18 +47,15 @@ builder.Services
           new TokenValidationParameters
           {
             ValidateIssuer = true,
+            ValidIssuer = issuer,
+
             ValidateAudience = true,
+            ValidAudience = audience,
+
             ValidateLifetime = true,
+
             ValidateIssuerSigningKey = true,
-
-            ValidIssuer =
-                  builder.Configuration["JwtSettings:Issuer"],
-
-            ValidAudience =
-                  builder.Configuration["JwtSettings:Audience"],
-
-            IssuerSigningKey =
-                  new SymmetricSecurityKey(keyBytes),
+            IssuerSigningKey = signingKey,
 
             NameClaimType = "name",
             RoleClaimType = "role",
@@ -66,7 +64,25 @@ builder.Services
           };
     });
 
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(options =>
+{
+  options.AddPolicy("Authenticated", policy =>
+  {
+    policy.RequireAuthenticatedUser();
+  });
+
+  options.AddPolicy("AdminOnly", policy =>
+  {
+    policy.RequireAuthenticatedUser();
+    policy.RequireRole("Admin");
+  });
+
+  options.AddPolicy("CustomerOrAdmin", policy =>
+  {
+    policy.RequireAuthenticatedUser();
+    policy.RequireRole("Customer", "Admin");
+  });
+});
 
 builder.Services.AddCors(options =>
 {
@@ -87,6 +103,7 @@ builder.Services.AddCors(options =>
 var app = builder.Build();
 
 app.UseCors("Frontend");
+app.UseRouting();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapReverseProxy();
