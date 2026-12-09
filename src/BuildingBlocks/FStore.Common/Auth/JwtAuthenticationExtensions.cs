@@ -73,6 +73,7 @@ public static class JwtAuthenticationExtensions
       .Validate(o => !string.IsNullOrWhiteSpace(o.Issuer), "Jwt:Issuer is required.")
       .Validate(o => !string.IsNullOrWhiteSpace(o.Audience), "Jwt:Audience is required.")
       .Validate(o => o.AccessTokenMinutes > 0, "Jwt:AccessTokenMinutes must be positive.")
+      .Validate(o => o.RefreshTokenDays > 0, "Jwt:RefreshTokenDays must be positive.")
       .Validate(o => IsValidKey(o.SigningKeyBase64),
         "Jwt:SigningKeyBase64 is required, must be valid Base64 and decode to at least 32 bytes.")
       .ValidateOnStart();

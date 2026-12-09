@@ -119,6 +119,8 @@ services:
       Jwt__SigningKeyBase64: "${JWT_SECRET_KEY:?JWT_SECRET_KEY is required (base64, at least 32 bytes)}"
       Jwt__Issuer: "${JWT_ISSUER:-FStore.Identity}"
       Jwt__Audience: "${JWT_AUDIENCE:-FStore.Client}"
+      Jwt__RefreshTokenDays: "${JWT_REFRESH_TOKEN_DAYS:-7}"
+      Jwt__RefreshCookieSecure: "${REFRESH_COOKIE_SECURE:-true}"
       AdminSettings__Email: "${ADMIN_EMAIL:?ADMIN_EMAIL is required}"
       AdminSettings__Password: "${ADMIN_PASSWORD:?ADMIN_PASSWORD is required}"
     ports:
@@ -155,6 +157,10 @@ services:
       Jwt__SigningKeyBase64: "${JWT_SECRET_KEY:?JWT_SECRET_KEY is required (base64, at least 32 bytes)}"
       Jwt__Issuer: "${JWT_ISSUER:-FStore.Identity}"
       Jwt__Audience: "${JWT_AUDIENCE:-FStore.Client}"
+      RateLimiting__AuthPerMinute: "${RATE_LIMIT_AUTH_PER_MINUTE:-10}"
+      RateLimiting__RefreshPerMinute: "${RATE_LIMIT_REFRESH_PER_MINUTE:-30}"
+      RateLimiting__GlobalPerMinute: "${RATE_LIMIT_GLOBAL_PER_MINUTE:-300}"
+      ForwardedHeaders__KnownNetworks__0: "${TRUSTED_PROXY_NETWORK:-}"
       ReverseProxy__Clusters__catalog-cluster__Destinations__catalog-api__Address: "http://catalog-api:8080/"
       ReverseProxy__Clusters__basket-cluster__Destinations__basket-api__Address: "http://basket-api:8080/"
       ReverseProxy__Clusters__order-cluster__Destinations__order-api__Address: "http://order-api:8080/"
@@ -173,6 +179,9 @@ services:
       dockerfile: Dockerfile
       args:
         VITE_API_BASE_URL: http://localhost:5000
+    environment:
+      # Origin the browser calls the API on. Goes into the CSP connect-src.
+      API_ORIGIN: "${PUBLIC_API_ORIGIN:-http://localhost:5000}"
     ports:
       - "5173:80"
     depends_on:

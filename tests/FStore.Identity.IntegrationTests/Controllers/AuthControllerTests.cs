@@ -50,10 +50,10 @@ public class AuthControllerTests : IClassFixture<IdentityApiFactory>, IAsyncLife
     var loginResponse = await _client.PostAsJsonAsync("/api/auth/login", loginCommand);
 
     loginResponse.StatusCode.Should().Be(HttpStatusCode.OK);
-    var result = await loginResponse.Content.ReadFromJsonAsync<Dictionary<string, string>>();
+    var result = await loginResponse.Content.ReadFromJsonAsync<Dictionary<string, System.Text.Json.JsonElement>>();
 
-    result.Should().ContainKey("token");
-    result!["token"].Should().NotBeNullOrEmpty();
+    result.Should().ContainKey("accessToken");
+    result!["accessToken"].GetString().Should().NotBeNullOrEmpty();
   }
 
   [Fact]

@@ -30,7 +30,7 @@ describe('LoginPage', () => {
   });
 
   it('submits the form and calls login on success', async () => {
-    vi.mocked(http.post).mockResolvedValueOnce({ data: { token: 'fake-jwt-token' } });
+    vi.mocked(http.post).mockResolvedValueOnce({ data: { accessToken: 'fake-jwt-token' } });
 
     render(<LoginPage />);
 

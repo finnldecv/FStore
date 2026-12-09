@@ -51,7 +51,10 @@
 - Users register and log in through Identity. Every new user gets the `Customer` role. An `Admin` is seeded from `AdminSettings` (required outside `Testing`).
 - **Tokens:**
   - The access token is a JWT with the claims `sub`, `name`, `email`, `role`, `jti` and `iat`. Its config lives in the `Jwt:{Issuer,Audience,SigningKeyBase64,AccessTokenMinutes}` section, the same in every service.
-  - The refresh token is opaque, hashed in the database, and rotated on every `/refresh`. Reusing an old one revokes the whole token family.
+  - The refresh token is opaque (32 random bytes, Base64Url) and only its SHA-256 hash is stored, in `RefreshTokens` (`Id`, `UserId`, `TokenHash` unique, `FamilyId`, `ExpiresAt`, `CreatedAt`, `CreatedByIp`, `UsedAt`, `RevokedAt`, `ReplacedByTokenId`; index on `(UserId, FamilyId)`). Lifetime: `Jwt:RefreshTokenDays` (7).
+  - **Flow:** `POST /identity/api/auth/login` returns `{ accessToken, expiresAt, user }` and sets the cookie `fstore_refresh` (`HttpOnly; Secure; SameSite=Strict; Path=/identity/api/auth; Max-Age`). `Jwt:RefreshCookieSecure` may be false for plain-HTTP local runs only. `POST /refresh` (cookie only) rotates in one transaction and claims the old row atomically: a token that is already used or revoked revokes its whole family and answers 401 (two parallel refreshes: one wins, the other counts as reuse). `POST /logout` revokes the family, clears the cookie and answers 204. A deleted or locked-out user cannot refresh. A failed refresh also clears the cookie (the controller writes that 401 itself, because `ExceptionMiddleware` clears response headers).
+  - **Access JWTs are stateless:** logout and reuse detection stop refreshing but already-issued JWTs stay valid until `exp` (15 min max). No per-request session lookup.
+  - The web app and the API must be **same-site** for the `SameSite=Strict` cookie to be sent. Expired tokens are not cleaned up yet (Phase 3).
 - Auth is enforced in **two layers**:
   - The **gateway** applies per-route policies:
     - identity: anonymous;
@@ -61,6 +64,8 @@
   - **Each service** also validates the JWT (`AddFStoreJwtAuth`) and authorises its own endpoints.
 - **Ownership**: Basket and Order always take the user ID from the `sub` claim through `ICurrentUser`, never from the route or body. An order can be read or cancelled only by its owner or by an `Admin`. Someone else's order answers **404**, never 403, so an ID can't be probed. Routes: `/api/basket` (get, delete), `PUT /api/basket/items`, `POST /api/basket/checkout`, `/api/orders/mine`, `/api/orders/{id}`. The saga (message consumers) is not user-facing and passes no requester.
 - **Errors**: `ExceptionMiddleware` returns `application/problem+json` (`status`, `title`, `detail`, `traceId`, plus an `error` field kept for older clients). Known exceptions map to 400/401/404/409/503. Anything else is a generic 500, and the full exception is only in the server log under the same `traceId`.
+- **Rate limiting (gateway, per client IP, fixed 1-minute window, 429 + `Retry-After`):** login and register 10 each (`RateLimiting:AuthPerMinute`), refresh 30 (`RefreshPerMinute`), everything else 300 (`GlobalPerMinute`). The client IP honours `X-Forwarded-For` only from `ForwardedHeaders:KnownProxies` / `KnownNetworks` (compose: `TRUSTED_PROXY_NETWORK`); with none configured the header is ignored so it can't be spoofed.
+- **Web server headers (nginx):** CSP (`default-src 'self'`, `connect-src` with `API_ORIGIN`, `frame-ancestors 'none'`), `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, HSTS (only effective behind TLS). Set through a snippet included in every location, because nginx drops inherited `add_header` when a location sets its own.
 - Catalog writes (products and categories) need the `Admin` role.
 
 ## Invariants

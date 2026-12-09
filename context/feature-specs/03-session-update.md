@@ -84,10 +84,11 @@ The services still validate the token themselves (spec 02, D3), so a request tha
 - `POST /login`: on success, create a new family, set the cookie, and return `{ accessToken, expiresAt, user }` in the body. The refresh token is **not** in the body.
 - `POST /refresh` (reads the cookie, no body, no bearer needed):
   - hash and look up the token; missing/expired/revoked → 401 and clear the cookie;
-  - **reuse detection:** if the token was already used (`UsedAt != null`) or revoked, revoke the **whole family** and return 401. A stolen-then-reused token logs the attacker and the user out;
+  - **reuse detection:** if the token was already used (`UsedAt != null`) or revoked, revoke the **whole family** and return 401. A stolen-then-reused token logs the attacker and the user out of refresh; it does not immediately invalidate access JWTs already issued to that family;
   - otherwise mark it used, create the next token in the same family (`ReplacedByTokenId`), set the cookie, and return a new access token.
-  - Rotation runs in one transaction. Two parallel refreshes with the same token: one wins, the other is treated as reuse (see Open Question 3).
+  - Rotation runs in one transaction. Two parallel refreshes with the same token: one wins, the other is treated as reuse (see Open Question 1).
 - `POST /logout`: revoke the family of the cookie's token, clear the cookie, return 204 (also when there is no cookie).
+- **Access-token revocation policy:** access JWTs are validated statelessly by the gateway and each service; authenticated requests do not look up refresh-token family status. Set `Jwt:AccessTokenMinutes` to 15. Reuse detection and logout revoke the refresh family but leave already-issued access JWTs valid until their `exp`, so the accepted post-revocation exposure window is at most 15 minutes from the last access-token issuance. No per-request session-revocation check is in scope.
 - Cookie: `HttpOnly; Secure; SameSite=Strict; Path=/identity/api/auth; Max-Age = RefreshTokenDays`. In the Development environment over plain HTTP, `Secure` is relaxed through config so local dev works.
 - A user who is deleted or disabled can no longer refresh (check on every refresh).
 - A cleanup of expired tokens is out of scope here (a note for Phase 3).
@@ -119,14 +120,15 @@ Only the token and session handling. The API shape changes (`api/basket.ts`, `ap
 | D1 | Refresh token: hashed, rotating, reuse detection by family, httpOnly + SameSite=Strict cookie scoped to `/identity/api/auth` | Limits XSS impact (token never in JS) and CSRF (cookie only sent to the auth path, and only same-site) |
 | D2 | Access token in memory, never in `localStorage` | A stolen script can't read it from storage. Cost: silent refresh on every page load |
 | D3 | Rate limiting at the gateway, by client IP | One place for all clients. Needs correct forwarded-IP handling behind a proxy |
+| D4 | 15-minute stateless access JWTs; family revocation stops refresh but does not invalidate issued JWTs before expiry | Accepts a maximum 15-minute exposure window without adding a session lookup to every authenticated request |
 
-## 7. Open Questions (resolve before the unit that needs them)
+## 7. Open Questions and Resolved Policy
 
 1. **Parallel refresh from two browser tabs.** Strict reuse detection logs the user out when two tabs refresh at once with the same cookie. Options:
    - (a) strict, accept the occasional logout (this spec);
    - (b) a short grace window (e.g. 10 s) where a just-used token returns the same successor.
    *Needed before U1.*
-2. **Access-token lifetime.** The default `AccessTokenMinutes` (the plan doesn't set one). Suggested 15 minutes, with the refresh token at 7 days. *Needed before U1.*
+2. **Access-token lifetime — resolved before U1:** use `Jwt:AccessTokenMinutes = 15` and accept the exposure window in D4; do not add a per-request session-revocation lookup.
 3. **TLS termination and HSTS.** Is TLS terminated at a reverse proxy in front of compose (Caddy/nginx/Traefik)? `Secure` cookies and HSTS require HTTPS in production, and the rate limiter needs the proxy's IP in `KnownProxies`. *Needed before U2.*
 
 ## 8. Implementation Units (in order, one at a time; see `ai-workflow-rules.md`)
@@ -158,8 +160,8 @@ Prerequisites: a fresh `.env`, `docker compose up -d --build`, every container h
 1. **Sessions:**
    - after login, the browser storage (local and session) holds no token, and the cookie is `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/identity/api/auth`;
    - reload the page → still logged in (silent refresh);
-   - copy the refresh cookie, call `/refresh` twice with it → the second returns 401 and the newest token also stops working (reuse detection);
-   - logout → `/refresh` returns 401.
+   - copy the refresh cookie, call `/refresh` twice with it → the second returns 401 and the newest refresh token also stops working (reuse detection); any access JWT already issued remains valid until its 15-minute expiry;
+   - logout → `/refresh` returns 401, while an access JWT already issued for that family remains valid until expiry (no more than 15 minutes after issuance).
 2. **Rate limit:** 11 failed logins in a minute from one IP → 429 with `Retry-After`. Normal use is unaffected.
 3. **Headers:** `curl -I` on the web origin shows the CSP, `nosniff`, frame and referrer headers.
 

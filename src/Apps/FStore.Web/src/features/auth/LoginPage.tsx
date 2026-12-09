@@ -16,7 +16,7 @@ export const LoginPage = () => {
     setError('');
     try {
       const { data } = await http.post('/identity/api/auth/login', { email, password });
-      login(data.token);
+      login(data.accessToken);
       navigate('/');
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (err: any) {

@@ -16,7 +16,7 @@ const AllTheProviders = ({ children }: { children: React.ReactNode }) => {
   return (
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
-        <AuthProvider>
+        <AuthProvider restoreSession={false}>
           {children}
         </AuthProvider>
       </BrowserRouter>

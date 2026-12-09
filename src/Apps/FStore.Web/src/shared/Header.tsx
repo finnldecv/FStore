@@ -16,8 +16,8 @@ export const Header = () => {
 
   const itemCount = basket?.items.reduce((sum, item) => sum + item.quantity, 0) ?? 0;
 
-  const handleLogout = () => {
-    logout();
+  const handleLogout = async () => {
+    await logout();
     navigate('/login');
   };
 

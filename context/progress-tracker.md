@@ -6,11 +6,11 @@ change.
 ## Current Phase
 
 - Phase 1 (checkout works end to end): the checkout saga (spec 01, U1–U8) is implemented, verified and committed (`74444c2`), and the gateway JWT validation and route policies are committed (`e1a6345`). The `Jwt:*` standardisation was finished in spec 02 U2.
-- Phase 2 (security) in progress. Spec 02 (`context/feature-specs/02-security-update.md`, U1–U6) is implemented and verified end to end on Docker, not committed yet. Spec 03 (`03-session-update.md`: refresh tokens, in-memory token, rate limiting, nginx headers) has not started.
+- Phase 2 (security): spec 02 is committed (`40c0c20`). Spec 03 (`03-session-update.md`: refresh tokens, in-memory token, rate limiting, nginx headers, U1–U4) is implemented and verified on Docker, **not committed yet**.
 
 ## Current Goal
 
-- Phase 2 part 2: implement spec 03 (refresh-token cookie, access token in memory, gateway rate limiting, nginx security headers). Answer its three open questions first.
+- Review and commit spec 03 as the Phase 2 part-2 commit, then start Phase 3 (reliability and shared code).
 
 ## Completed
 
@@ -35,13 +35,19 @@ change.
   - U5: Order is `[Authorize]`: `GET /api/orders/mine`, `GET /api/orders/{id}`, `DELETE /api/orders/{id}`, `POST /api/orders` (user from the token). Ownership is enforced in the handlers through a `Requester`; another user's order is a 404, an Admin may access any. The saga's own `CancelOrderCommand` passes no requester. Payment uses the shared auth (it has no endpoints). Gateway: `catalog-read-route` (GET/HEAD, anonymous), `catalog-write-route` (`AdminOnly`), basket and order `Authenticated`. Frontend: `api/basket.ts` (`getBasket`, `setBasketItem`, `addToBasket`, `clearBasket`, `checkoutBasket`) and `api/order.ts` (`getMyOrders`) carry no user id, price or name; cart, product and checkout pages follow.
   - U6: verified end to end on Docker (a separate `fstore-verify` project on shifted ports): 23 scripted checks through the gateway passed (tampered price ignored, over-stock 400, no cross-user access, new price used at checkout and the saga still reaches `Paid`, catalog read anonymous / write 403 for a customer / 201 for admin, 401 on every protected route without a token, 401/400 problem details, generic 500 with the same `traceId` in the server log, empty signing key refuses to start). `git grep` finds none of the old key, SA password or admin password in tracked files.
   - Tests added: Common (middleware, JWT options, `ICurrentUser`), Identity (401/400, fail-fast on missing admin settings or signing key), Basket (set-item, checkout, price consumer, controller auth with real signed JWTs and a fake Catalog client), Order (ownership handlers, controller auth with real signed JWTs), Catalog (read anonymous / write Admin attributes, `stockQuantity` in the response), frontend (`api/basket.test.ts`, cart quantity and remove). Everything passes under `dotnet test FStore.slnx`; `npm run lint`, `npm run test -- --run` and `npm run build` pass.
+- **Feature spec 03, session update (U1–U4), implemented 2026-12-09:**
+  - U1 Identity: `RefreshToken` entity + migration `AddRefreshTokens`, `IRefreshTokenService` (Infrastructure `RefreshTokenService`), `/login` now returns `{accessToken, expiresAt, user}` (the old `token` field is gone) and sets the cookie, new `/refresh` and `/logout`, rotation with an atomic claim and family revocation on reuse, locked-out/deleted users can't refresh. `JwtOptions` gained `RefreshTokenDays`, `RefreshCookieSecure`, `RefreshCookiePath`.
+  - U2 Gateway: global partitioned rate limiter by path and client IP (`RateLimitOptions`), 429 with `Retry-After` (exposed to CORS), forwarded headers only for configured proxies/networks. nginx: `nginx/default.conf.template` and `nginx/snippets/security-headers.conf.template` (envsubst of `API_ORIGIN`), compose passes `API_ORIGIN`, `RateLimiting__*`, `ForwardedHeaders__KnownNetworks__0`, `Jwt__Refresh*`. `.env.example` documents all of it.
+  - U3 Frontend: `api/session.ts` (in-memory token, one shared refresh, `endSession`), `api/client.ts` (`withCredentials`, 401 interceptor that retries once, no loop), `AuthContext` (silent refresh with a loading spinner, async `logout`), `api/auth.ts` removed. Tests: `api/client.test.ts`, `AuthContext.test.tsx`.
+  - U4 verified on Docker (separate `fstore-verify` project, now removed): cookie is `HttpOnly; Secure; SameSite=Strict; Path=/identity/api/auth`; refresh rotates; reusing a used token gives 401 and the newest token then also fails; logout makes refresh 401; already-issued access JWTs stay valid until expiry; the login limit returns 429 with `Retry-After: 60`; web responses carry CSP, nosniff, frame, referrer, permissions and HSTS headers on `/`, `/index.html` and 404s. Not checked in a real browser: the silent refresh on reload is covered by the unit tests only.
+  - Tests: Identity unit (login, refresh, logout handlers) and integration (`RefreshTokenTests`: cookie flags, rotation, hash only, reuse, parallel refresh, logout, expired, locked out). `dotnet test FStore.slnx` and `npm run lint / test / build` pass.
 - **Things found and fixed beyond the written spec** (needed for the saga to work):
   - Catalog and Basket both consume `OrderCancelledEvent` and shared one `OrderCancelled` queue, so they would have competed for each message. Every service now sets `KebabCaseEndpointNameFormatter("<service>", false)`, giving queues like `catalog-order-cancelled`, `basket-order-cancelled`, `order-stock-reserved`, `payment-order-confirmed`. Old PascalCase queues on an existing broker are orphans and should be deleted.
   - Catalog never ran `MigrateAsync()` at startup (the other services do), so a fresh Docker run had no Catalog schema and the new migration would never apply. Added it to `FStore.Catalog.Api/Program.cs`.
 
 ## In Progress
 
-- Spec 02 is implemented but **not committed**. Commit it as the Phase 2 part-1 commit once the user has reviewed it. Do the manual steps in Session Notes first or right after.
+- Spec 03 is implemented but **not committed**.
 - Spec 02 assumptions used (open questions not yet answered by the user): another user's order returns 404 (Q1), a basket quantity above stock is rejected with 400 (Q2), nobody can self-register as Admin and the role is never read from the request body (Q3, verified: `RegisterCommand` has no role field).
 - Spec 01 assumptions (see Open Questions) still stand: `Paid` is the new success status, no refund on cancelling a paid order, the cart is restored on every cancel.
 
@@ -49,7 +55,7 @@ change.
 
 Phase 1 units 2–7 below are done (see Completed: spec `context/feature-specs/01-saga-update.md`, which also fixed the compose `__` typo from unit 1). Unit 8 (route policies) is committed. Unit 1's `Jwt:*` standardisation is folded into spec 02 U2.
 
-Phase 2 (security) is split in two specs. `context/feature-specs/02-security-update.md` is implemented (see Completed). Next is `context/feature-specs/03-session-update.md` (refresh tokens, in-memory token, rate limiting, nginx headers; units U1–U4, three open questions). Its prerequisite (shared `AddFStoreJwtAuth`, ProblemDetails, secrets) is done.
+Phase 2 (security) is split in two specs. Both are implemented (spec 02 committed, spec 03 awaiting commit). Next is Phase 3.
 
 Phase 1 units, in order (all done; unit 1's `Jwt:*` standardisation and the compose fix landed with spec 02, unit 8 in commit `e1a6345`):
 
@@ -65,6 +71,12 @@ Phase 1 units, in order (all done; unit 1's `Jwt:*` standardisation and the comp
 Later phases: Phase 2 Security, Phase 3 Reliability and shared code, Phase 4 CI, tests, frontend and docs (see `docs/project-plan.md`).
 
 ## Open Questions
+
+- **Spec 03 questions, answered by assumption (user may change):**
+  - Q1 parallel refresh from two tabs: **(a) strict**. One tab can be logged out when both refresh at once.
+  - Q2 access-token lifetime: resolved in the spec (15 min, no per-request revocation check).
+  - Q3 TLS/HSTS: assumed a TLS-terminating reverse proxy in production. HSTS is sent but only works behind TLS. The proxy's CIDR goes in `TRUSTED_PROXY_NETWORK`, otherwise every client behind it shares one rate-limit bucket (on Docker Desktop even direct clients arrive from the bridge IP). The web and API origins must be same-site.
+  - Follow-ups: cleanup job for expired `RefreshTokens` (Phase 3); the CSP allows `style-src 'unsafe-inline'` (React inline styles) and `img-src https:`.
 
 - **Implemented on assumption, awaiting the user's confirmation** (spec 01, section 7):
   - Cart restore: **merge**, summing quantities, on every cancellation including a user cancel (D4; spec Q3 asks whether user cancels should restore the cart).

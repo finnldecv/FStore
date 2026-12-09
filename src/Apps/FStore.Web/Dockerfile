@@ -22,7 +22,11 @@ RUN npm run build
 FROM nginx:alpine AS runtime
 
 COPY --from=build /app/dist /usr/share/nginx/html
-COPY nginx.conf /etc/nginx/conf.d/default.conf
+# The official image fills ${VARS} in /etc/nginx/templates/** from the container environment at start-up
+# and writes the result to /etc/nginx/conf.d/. Only variables that are set are substituted, so nginx's own $uri stays intact.
+ENV API_ORIGIN=http://localhost:5000
+COPY nginx/default.conf.template /etc/nginx/templates/default.conf.template
+COPY nginx/snippets/security-headers.conf.template /etc/nginx/templates/snippets/security-headers.conf.template
 
 EXPOSE 80
 

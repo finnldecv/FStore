@@ -1,6 +1,7 @@
-import { createContext, useContext, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 import { jwtDecode } from 'jwt-decode';
+import { endSession, getAccessToken, refreshSession, setAccessToken, subscribeToSession } from '../../api/session';
 
 interface JwtPayload {
   sub: string;
@@ -16,29 +17,35 @@ interface AuthContextType {
   userId: string | null;
   email: string | null;
   isAdmin: boolean;
+  /** True until the silent refresh on page load has finished. */
+  isLoading: boolean;
   login: (token: string) => void;
-  logout: () => void;
+  logout: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-export const AuthProvider = ({ children }: { children: ReactNode }) => {
-  const [token, setToken] = useState<string | null>(() => {
-    const savedToken = localStorage.getItem('token');
-    if (!savedToken) return null;
+interface AuthProviderProps {
+  children: ReactNode;
+  /** Set to false in tests to skip the silent refresh on mount. */
+  restoreSession?: boolean;
+}
 
-    try {
-      const decoded = jwtDecode<JwtPayload>(savedToken);
-      if (decoded.exp * 1000 < Date.now()) {
-        localStorage.removeItem('token');
-        return null;
-      }
-      return savedToken;
-    } catch {
-      localStorage.removeItem('token');
-      return null;
-    }
-  });
+export const AuthProvider = ({ children, restoreSession = true }: AuthProviderProps) => {
+  // The token is held in memory by api/session.ts. It is gone on reload and recovered through the refresh cookie.
+  const token = useSyncExternalStore(subscribeToSession, getAccessToken);
+  const [isLoading, setIsLoading] = useState(restoreSession);
+
+  useEffect(() => {
+    if (!restoreSession) return;
+    let active = true;
+    refreshSession().finally(() => {
+      if (active) setIsLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [restoreSession]);
 
   let userId: string | null = null;
   let email: string | null = null;
@@ -61,18 +68,20 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     }
   }
 
-  const login = (newToken: string) => {
-    localStorage.setItem('token', newToken);
-    setToken(newToken);
-  };
+  const login = useCallback((newToken: string) => setAccessToken(newToken), []);
+  const logout = useCallback(() => endSession(), []);
 
-  const logout = () => {
-    localStorage.removeItem('token');
-    setToken(null);
-  };
+  if (isLoading) {
+    return (
+      <div className="d-flex justify-content-center align-items-center vh-100" role="status" aria-live="polite">
+        <div className="spinner-border text-primary" aria-hidden="true"></div>
+        <span className="visually-hidden">Loading…</span>
+      </div>
+    );
+  }
 
   return (
-    <AuthContext.Provider value={{ token, userId, email, isAdmin, login, logout }}>
+    <AuthContext.Provider value={{ token, userId, email, isAdmin, isLoading, login, logout }}>
       {children}
     </AuthContext.Provider>
   );

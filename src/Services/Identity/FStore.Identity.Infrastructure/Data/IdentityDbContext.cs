@@ -11,4 +11,21 @@ public class IdentityDbContext : IdentityDbContext<ApplicationUser, IdentityRole
   public IdentityDbContext(DbContextOptions<IdentityDbContext> options) : base(options) { }
 
   public DbSet<DataProtectionKey> DataProtectionKeys { get; set; } = null!;
+  public DbSet<RefreshToken> RefreshTokens { get; set; } = null!;
+
+  protected override void OnModelCreating(ModelBuilder builder)
+  {
+    base.OnModelCreating(builder);
+
+    builder.Entity<RefreshToken>(entity =>
+    {
+      entity.HasKey(t => t.Id);
+      entity.Property(t => t.UserId).IsRequired().HasMaxLength(450);
+      entity.Property(t => t.TokenHash).IsRequired().HasMaxLength(64);
+      entity.Property(t => t.CreatedByIp).HasMaxLength(45);
+      entity.HasIndex(t => t.TokenHash).IsUnique();
+      entity.HasIndex(t => new { t.UserId, t.FamilyId });
+      entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(t => t.UserId).OnDelete(DeleteBehavior.Cascade);
+    });
+  }
 }

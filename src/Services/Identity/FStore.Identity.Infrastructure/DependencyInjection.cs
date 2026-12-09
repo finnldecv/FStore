@@ -15,6 +15,7 @@ public static class DependencyInjection
       options.UseSqlServer(configuration.GetConnectionString("IdentityDb"))
     );
     services.AddScoped<ITokenService, TokenService>();
+    services.AddScoped<IRefreshTokenService, RefreshTokenService>();
 
     return services;
   }

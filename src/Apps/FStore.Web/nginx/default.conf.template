@@ -5,6 +5,8 @@ server {
     root /usr/share/nginx/html;
     index index.html;
 
+    include /etc/nginx/conf.d/snippets/security-headers.conf;
+
     # SPA fallback — any route that isn't a file gets index.html
     location / {
         try_files $uri $uri/ /index.html;
@@ -14,11 +16,13 @@ server {
     location /assets/ {
         expires 1y;
         add_header Cache-Control "public, immutable";
+        include /etc/nginx/conf.d/snippets/security-headers.conf;
     }
 
     # Never cache index.html — it references the hashed asset bundles
     location = /index.html {
         add_header Cache-Control "no-cache, no-store, must-revalidate";
+        include /etc/nginx/conf.d/snippets/security-headers.conf;
     }
 
     # Gzip for text-based assets

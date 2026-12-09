@@ -1,0 +1,119 @@
+using System.Security.Cryptography;
+using System.Text;
+using FStore.Common.Auth;
+using FStore.Identity.Application.Services;
+using FStore.Identity.Domain.Entities;
+using FStore.Identity.Infrastructure.Data;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+
+namespace FStore.Identity.Infrastructure.Services;
+
+public class RefreshTokenService : IRefreshTokenService
+{
+  private readonly IdentityDbContext _db;
+  private readonly JwtOptions _options;
+
+  public RefreshTokenService(IdentityDbContext db, IOptions<JwtOptions> options)
+  {
+    _db = db;
+    _options = options.Value;
+  }
+
+  public async Task<IssuedRefreshToken> IssueAsync(string userId, string? ipAddress, CancellationToken cancellationToken)
+  {
+    var (issued, entity) = Create(userId, Guid.NewGuid(), ipAddress);
+    _db.RefreshTokens.Add(entity);
+    await _db.SaveChangesAsync(cancellationToken);
+    return issued;
+  }
+
+  public async Task<RotationResult> RotateAsync(string rawToken, string? ipAddress, CancellationToken cancellationToken)
+  {
+    var hash = Hash(rawToken);
+    var now = DateTime.UtcNow;
+
+    await using var transaction = await _db.Database.BeginTransactionAsync(cancellationToken);
+
+    var stored = await _db.RefreshTokens.AsNoTracking().FirstOrDefaultAsync(t => t.TokenHash == hash, cancellationToken);
+    if (stored is null)
+      return new RotationResult(RotationStatus.Invalid);
+
+    if (stored.UsedAt is not null || stored.RevokedAt is not null)
+      return await RevokeFamilyAsReuseAsync(stored.FamilyId, now, transaction, cancellationToken);
+
+    if (stored.ExpiresAt <= now)
+      return new RotationResult(RotationStatus.Invalid);
+
+    // Claim the token atomically. Of two parallel refreshes with the same token only one gets a row back.
+    var claimed = await _db.RefreshTokens
+      .Where(t => t.Id == stored.Id && t.UsedAt == null && t.RevokedAt == null)
+      .ExecuteUpdateAsync(s => s.SetProperty(t => t.UsedAt, now), cancellationToken);
+
+    if (claimed == 0)
+      return await RevokeFamilyAsReuseAsync(stored.FamilyId, now, transaction, cancellationToken);
+
+    var (issued, next) = Create(stored.UserId, stored.FamilyId, ipAddress);
+    _db.RefreshTokens.Add(next);
+    await _db.SaveChangesAsync(cancellationToken);
+
+    await _db.RefreshTokens
+      .Where(t => t.Id == stored.Id)
+      .ExecuteUpdateAsync(s => s.SetProperty(t => t.ReplacedByTokenId, next.Id), cancellationToken);
+
+    await transaction.CommitAsync(cancellationToken);
+    return new RotationResult(RotationStatus.Rotated, stored.UserId, issued);
+  }
+
+  public async Task RevokeFamilyAsync(string rawToken, CancellationToken cancellationToken)
+  {
+    var hash = Hash(rawToken);
+    var familyId = await _db.RefreshTokens
+      .Where(t => t.TokenHash == hash)
+      .Select(t => (Guid?)t.FamilyId)
+      .FirstOrDefaultAsync(cancellationToken);
+
+    if (familyId is null) return;
+
+    await RevokeFamilyAsync(familyId.Value, DateTime.UtcNow, cancellationToken);
+  }
+
+  private async Task<RotationResult> RevokeFamilyAsReuseAsync(
+    Guid familyId,
+    DateTime now,
+    Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction transaction,
+    CancellationToken cancellationToken)
+  {
+    await RevokeFamilyAsync(familyId, now, cancellationToken);
+    await transaction.CommitAsync(cancellationToken);
+    return new RotationResult(RotationStatus.Reuse);
+  }
+
+  private Task<int> RevokeFamilyAsync(Guid familyId, DateTime now, CancellationToken cancellationToken) =>
+    _db.RefreshTokens
+      .Where(t => t.FamilyId == familyId && t.RevokedAt == null)
+      .ExecuteUpdateAsync(s => s.SetProperty(t => t.RevokedAt, now), cancellationToken);
+
+  private (IssuedRefreshToken Issued, RefreshToken Entity) Create(string userId, Guid familyId, string? ipAddress)
+  {
+    var raw = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+    var now = DateTime.UtcNow;
+    var expires = now.AddDays(_options.RefreshTokenDays);
+
+    var entity = new RefreshToken
+    {
+      Id = Guid.NewGuid(),
+      UserId = userId,
+      TokenHash = Hash(raw),
+      FamilyId = familyId,
+      CreatedAt = now,
+      ExpiresAt = expires,
+      CreatedByIp = ipAddress is { Length: > 45 } ? ipAddress[..45] : ipAddress
+    };
+
+    return (new IssuedRefreshToken(raw, expires), entity);
+  }
+
+  internal static string Hash(string rawToken) =>
+    Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(rawToken)));
+}
