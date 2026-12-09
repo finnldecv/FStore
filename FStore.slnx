@@ -1,8 +1,8 @@
 <Solution>
   <Folder Name="/src/" />
-  <Folder Name="/src/BuildingBLocks/">
-    <Project Path="src/BuildingBLocks/FStore.Common/FStore.Common.csproj" />
-    <Project Path="src/BuildingBLocks/FStore.EventBus/FStore.EventBus.csproj" />
+  <Folder Name="/src/BuildingBlocks/">
+    <Project Path="src/BuildingBlocks/FStore.Common/FStore.Common.csproj" />
+    <Project Path="src/BuildingBlocks/FStore.EventBus/FStore.EventBus.csproj" />
   </Folder>
   <Folder Name="/src/Gateways/">
     <Project Path="src/Gateways/FStore.ApiGateway/FStore.ApiGateway.csproj" />
