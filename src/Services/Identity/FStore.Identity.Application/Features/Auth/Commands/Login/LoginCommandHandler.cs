@@ -1,6 +1,7 @@
 using FStore.Identity.Domain.Entities;
 using FStore.Identity.Application.Services;
 using Microsoft.AspNetCore.Identity;
+using FStore.Common.Exceptions;
 using MediatR;
 
 namespace FStore.Identity.Application.Features.Auth.Commands.Login;
@@ -21,7 +22,7 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, string>
 
     if (user is null || !await _userManager.CheckPasswordAsync(user, request.Password))
     {
-      throw new Exception("Invalid email or password");
+      throw new UnauthorizedException("Invalid email or password.");
     }
 
     var roles = await _userManager.GetRolesAsync(user);

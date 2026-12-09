@@ -1,4 +1,5 @@
 using FStore.Identity.Domain.Entities;
+using FStore.Common.Auth;
 using FStore.Identity.Infrastructure;
 using FStore.Identity.Infrastructure.Data;
 using FStore.Identity.Application;
@@ -21,39 +22,8 @@ builder.Services.AddDataProtection()
 
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
-builder.Services
-    .AddOptions<JwtOptions>()
-    .BindConfiguration(JwtOptions.SectionName)
-    .Validate(
-        options => !string.IsNullOrWhiteSpace(options.Issuer),
-        "JWT issuer is required."
-    )
-    .Validate(
-        options => !string.IsNullOrWhiteSpace(options.Audience),
-        "JWT audience is required."
-    )
-    .Validate(
-        options => options.AccessTokenMinutes > 0,
-        "JWT expiration must be positive."
-    )
-    .Validate(
-        options =>
-        {
-          try
-          {
-            return Convert.FromBase64String(
-                options.Key
-            ).Length >= 32;
-          }
-          catch
-          {
-            return false;
-          }
-        },
-        "JWT signing key must be valid Base64 and contain at least 32 bytes."
-    )
-    .ValidateOnStart();
-    
+builder.Services.AddFStoreJwtAuth(builder.Configuration);
+
 builder.Services.AddIdentityCore<ApplicationUser>()
   .AddRoles<IdentityRole>()
   .AddEntityFrameworkStores<IdentityDbContext>()
@@ -87,22 +57,29 @@ using (var scope = app.Services.CreateScope())
   var adminEmail = builder.Configuration["AdminSettings:Email"];
   var adminPassword = builder.Configuration["AdminSettings:Password"];
 
-  if (app.Environment.IsEnvironment("Testing"))
+  var hasAdminSettings = !string.IsNullOrWhiteSpace(adminEmail) && !string.IsNullOrWhiteSpace(adminPassword);
+
+  // Test hosts that don't configure an admin simply don't get one. Everywhere else it is required.
+  if (!hasAdminSettings && !app.Environment.IsEnvironment("Testing"))
   {
-    {
-      if (string.IsNullOrEmpty(adminEmail)) adminEmail = "admin@fstore.com";
-      if (string.IsNullOrEmpty(adminPassword)) adminPassword = "Admin123!";
-    }
+    throw new InvalidOperationException(
+      "AdminSettings:Email and AdminSettings:Password are required. " +
+      "Set them with 'dotnet user-secrets' locally or the ADMIN_EMAIL / ADMIN_PASSWORD variables in .env.");
   }
-  var adminUser = await userManager.FindByEmailAsync(adminEmail!);
-  if (adminUser == null)
+
+  // Only creates the admin when it doesn't exist. It never changes an existing admin's password.
+  var adminUser = hasAdminSettings ? await userManager.FindByEmailAsync(adminEmail!) : null;
+  if (hasAdminSettings && adminUser == null)
   {
     var newAdmin = new ApplicationUser { UserName = adminEmail, Email = adminEmail, FirstName = "System", LastName = "Admin" };
-    await userManager.CreateAsync(newAdmin, adminPassword!);
+    var created = await userManager.CreateAsync(newAdmin, adminPassword!);
+    if (!created.Succeeded)
+    {
+      throw new InvalidOperationException(
+        "Could not create the admin user: " + string.Join(", ", created.Errors.Select(e => e.Description)));
+    }
     await userManager.AddToRoleAsync(newAdmin, UserRoles.Admin);
   }
-
-
 
   // Configure the HTTP request pipeline.
   if (app.Environment.IsDevelopment())

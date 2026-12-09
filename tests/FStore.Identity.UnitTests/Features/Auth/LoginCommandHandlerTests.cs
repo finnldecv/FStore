@@ -51,6 +51,6 @@ public class LoginCommandHandlerTests
 
     var act = () => _handler.Handle(new LoginCommand("test@test.com", "WrongPassword"), CancellationToken.None);
 
-    await act.Should().ThrowAsync<Exception>().WithMessage("*Invalid email or password");
+    await act.Should().ThrowAsync<FStore.Common.Exceptions.UnauthorizedException>().WithMessage("Invalid email or password.");
   }
 }

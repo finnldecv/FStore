@@ -1,32 +1,21 @@
 import { Container, Row, Col, Card, Button, Table, Alert, Spinner, Form } from 'react-bootstrap';
 import { Link, useNavigate } from 'react-router-dom';
-import { useBasket, useUpdateBasket, useClearBasket } from './hooks';
+import { useBasket, useSetBasketItem, useClearBasket } from './hooks';
 
 export const CartPage = () => {
   const navigate = useNavigate();
   const { data: basket, isLoading, error } = useBasket();
-  const updateBasket = useUpdateBasket();
+  const setBasketItem = useSetBasketItem();
   const clearBasket = useClearBasket();
 
   const handleQuantityChange = (productId: string, newQuantity: number) => {
     if (!basket || newQuantity < 1) return;
-
-    const updatedItems = basket.items.map((item) =>
-      item.productId === productId ? { ...item, quantity: newQuantity } : item
-    );
-
-    updateBasket.mutate(updatedItems);
+    setBasketItem.mutate({ productId, quantity: newQuantity });
   };
 
   const handleRemoveItem = (productId: string) => {
     if (!basket) return;
-    const updatedItems = basket.items.filter((item) => item.productId !== productId);
-
-    if (updatedItems.length === 0) {
-      clearBasket.mutate()
-    } else {
-      updateBasket.mutate(updatedItems);
-    }
+    setBasketItem.mutate({ productId, quantity: 0 });
   };
 
   const handleClearCart = () => {
@@ -106,7 +95,7 @@ export const CartPage = () => {
                           min={1}
                           value={item.quantity}
                           onChange={(e) => handleQuantityChange(item.productId, parseInt(e.target.value) || 1)}
-                          disabled={updateBasket.isPending}
+                          disabled={setBasketItem.isPending}
                         />
                       </td>
                       <td className="text-end">${item.price.toFixed(2)}</td>
@@ -116,7 +105,7 @@ export const CartPage = () => {
                           variant="outline-danger"
                           size="sm"
                           onClick={() => handleRemoveItem(item.productId)}
-                          disabled={updateBasket.isPending || clearBasket.isPending}
+                          disabled={setBasketItem.isPending || clearBasket.isPending}
                         >
                           Remove
                         </Button>

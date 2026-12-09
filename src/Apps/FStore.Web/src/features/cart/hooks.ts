@@ -1,6 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { getBasket, addToBasket, updateBasketItem, clearBasket } from '../../api/basket';
-import type { BasketItem } from '../../api/basket';
+import { getBasket, addToBasket, setBasketItem, clearBasket } from '../../api/basket';
 import { useAuth } from '../auth/AuthContext';
 
 export const useBasket = () => {
@@ -18,19 +17,21 @@ export const useAddToBasket = () => {
   const { userId } = useAuth();
 
   return useMutation({
-    mutationFn: (item: BasketItem) => addToBasket(item),
+    mutationFn: ({ productId, quantity }: { productId: string; quantity: number }) =>
+      addToBasket(productId, quantity),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['basket', userId] });
     },
   });
 };
 
-export const useUpdateBasket = () => {
+export const useSetBasketItem = () => {
   const queryClient = useQueryClient();
   const { userId } = useAuth();
 
   return useMutation({
-    mutationFn: (items: BasketItem[]) => updateBasketItem(items),
+    mutationFn: ({ productId, quantity }: { productId: string; quantity: number }) =>
+      setBasketItem(productId, quantity),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['basket', userId] });
     },

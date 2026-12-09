@@ -70,21 +70,33 @@ You only need **Docker Desktop** installed.
 ```bash
 git clone https://github.com/finnldecv/FStore.git
 cd FStore
+cp .env.example .env     # then fill in every value (see the table below)
 docker compose up -d --build
 ```
+
+No secret is committed. Compose stops with a clear message if a required variable in `.env` is empty, and every service refuses to start without a valid JWT signing key.
+
+### Configuration (`.env`)
+
+| Variable | Required | Description |
+| --- | --- | --- |
+| `SQL_SA_PASSWORD` | yes | SQL Server `sa` password (must meet SQL Server complexity rules). |
+| `JWT_SECRET_KEY` | yes | JWT signing key, Base64 that decodes to at least 32 bytes (`openssl rand -base64 32`). Shared by every service. |
+| `JWT_ISSUER`, `JWT_AUDIENCE` | no | Default `FStore.Identity` / `FStore.Client`. Must be the same everywhere. |
+| `RABBITMQ_USER`, `RABBITMQ_PASS` | yes | RabbitMQ broker credentials. |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | yes | Admin account created on first start **if it doesn't exist**. Changing the password here later does not update an existing admin. |
+
+Running a service outside Docker? Use `dotnet user-secrets` instead (examples in `.env.example`).
 
 ### Accessing the Application
 
 *   **Storefront:** [http://localhost:5173](http://localhost:5173)
 *   **API Gateway (OpenAPI):** [http://localhost:5000/openapi](http://localhost:5000/openapi)
-*   **RabbitMQ Management:** [http://localhost:15672](http://localhost:15672) (guest / guest)
+*   **RabbitMQ Management:** [http://localhost:15672](http://localhost:15672) (the `RABBITMQ_USER` / `RABBITMQ_PASS` you set in `.env`)
 
-### Default Admin Credentials
+### Admin Account
 
-To test the admin dashboard and product management:
-
-*   **Email:** `admin@fstore.com`
-*   **Password:** `Admin123!`
+To test the admin dashboard and product management, sign in with the `ADMIN_EMAIL` / `ADMIN_PASSWORD` from your `.env`.
 
 ## 🧪 Testing
 

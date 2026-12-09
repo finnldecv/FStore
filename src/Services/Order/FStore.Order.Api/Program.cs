@@ -1,3 +1,4 @@
+using FStore.Common.Auth;
 using FStore.Common.Middleware;
 using FStore.EventBus;
 using FStore.Order.Application;
@@ -11,6 +12,8 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddOpenApi();
+
+builder.Services.AddFStoreJwtAuth(builder.Configuration);
 
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);

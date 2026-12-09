@@ -1,3 +1,4 @@
+using FStore.Basket.Infrastructure.Catalog;
 using FStore.Basket.Infrastructure.Data;
 using FStore.EventBus.Events;
 using MassTransit;
@@ -8,13 +9,16 @@ namespace FStore.Basket.Application.Consumers;
 public class ProductPriceChangedConsumer : IConsumer<ProductPriceChangedEvent>
 {
   private readonly IBasketRepository _repository;
+  private readonly ICatalogClient _catalog;
   private readonly ILogger<ProductPriceChangedConsumer> _logger;
 
   public ProductPriceChangedConsumer(
       IBasketRepository repository,
+      ICatalogClient catalog,
       ILogger<ProductPriceChangedConsumer> logger)
   {
     _repository = repository;
+    _catalog = catalog;
     _logger = logger;
   }
 
@@ -23,6 +27,9 @@ public class ProductPriceChangedConsumer : IConsumer<ProductPriceChangedEvent>
     var evt = context.Message;
     _logger.LogInformation("Price changed for {ProductId}: {Old} → {New}",
         evt.ProductId, evt.OldPrice, evt.NewPrice);
+
+    // The next add/checkout must see the new price, not a cached copy.
+    await _catalog.InvalidateAsync(evt.ProductId);
 
     var affectedUserIds = await _repository.GetUserIdsByProductAsync(evt.ProductId);
 

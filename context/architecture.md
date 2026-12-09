@@ -24,7 +24,7 @@
 - `src/Gateways/FStore.ApiGateway`: the only public HTTP entry for APIs. Owns the route table (`/identity`, `/catalog`, `/basket`, `/order`), the authorisation policies (`anonymous`, `Authenticated`, `AdminOnly`, `CustomerOrAdmin`), CORS and rate limiting. Holds no business logic.
 - `src/Services/Identity`: users, roles (`Customer`, `Admin`), password checks, access and refresh tokens, and the admin seed. It is the only service that issues tokens.
 - `src/Services/Catalog`: products, categories, prices and **stock**. Reserves and releases stock in response to order events. Publishes price-change and product-deleted events.
-- `src/Services/Basket`: one cart per user in Redis. Prices and names come from Catalog, never from the client. Starts checkout. Restores the cart when an order is cancelled.
+- `src/Services/Basket`: one cart per user in Redis, always the caller's own (`/api/basket`, user from the token). Prices, names and stock come from Catalog, never from the client: a typed `ICatalogClient` (in `Basket.Infrastructure`, next to `IBasketRepository`) calls `GET /api/products/{id}` at `Services:Catalog:BaseUrl` with a 3 s timeout and a 60 s Redis cache, and checkout bypasses the cache. A Catalog failure is a 503 and never leaves a cart with unknown prices. Starts checkout. Restores the cart when an order is cancelled.
 - `src/Services/Order`: the order aggregate and its status lifecycle. Reacts to the stock and payment events and publishes the confirm and cancel events.
 - `src/Services/Payment`: charges through `IPaymentGateway` (`MockPaymentGateway` for now). One payment record per order.
 - `src/BuildingBlocks/FStore.Common`: shared exceptions, ProblemDetails middleware, `ValidationBehavior`, JWT auth extension (`AddFStoreJwtAuth`), `ICurrentUser`, paging models.
@@ -41,7 +41,7 @@
   - `FStore_Identity`: users, roles, hashed refresh tokens and data-protection keys.
   - Catalog, Order and Payment also hold MassTransit outbox and inbox tables.
   - Schema changes go only through EF migrations. Applying them at startup is controlled by `Database:MigrateOnStartup`.
-- **Redis** (Basket): one cart per user, keyed by userId (TTL 7 days), plus the `product:{id}:users` sets for price and delete fan-out, and `basket:restored:{orderId}` guard keys (7-day TTL, `SET NX`) that make the cart restore after a cancellation idempotent. Also a short-TTL cache of product name, price and stock fetched from Catalog.
+- **Redis** (Basket): one cart per user, keyed by userId (TTL 7 days), plus the `product:{id}:users` sets for price and delete fan-out, and `basket:restored:{orderId}` guard keys (7-day TTL, `SET NX`) that make the cart restore after a cancellation idempotent. Also `catalog:product:{id}` (60 s TTL): the name, price and stock fetched from Catalog, dropped when Basket consumes a price-change or product-deleted event.
 - **RabbitMQ**: integration events only. Nothing lives here permanently. Failed messages go to `_error` queues.
 - **Browser**: no tokens in `localStorage`. The access token is kept in memory. The refresh token lives in an httpOnly, Secure, SameSite=Strict cookie scoped to `/identity/api/auth`.
 - **Secrets**: `.env` on the host (Compose) and `dotnet user-secrets` locally. Never in `appsettings*.json` or git.
@@ -59,7 +59,8 @@
     - catalog writes: `AdminOnly`;
     - basket and order: `Authenticated`.
   - **Each service** also validates the JWT (`AddFStoreJwtAuth`) and authorises its own endpoints.
-- **Ownership**: Basket and Order always take the user ID from the `sub` claim through `ICurrentUser`, never from the route or body. An order can be read or cancelled only by its owner or by an `Admin`.
+- **Ownership**: Basket and Order always take the user ID from the `sub` claim through `ICurrentUser`, never from the route or body. An order can be read or cancelled only by its owner or by an `Admin`. Someone else's order answers **404**, never 403, so an ID can't be probed. Routes: `/api/basket` (get, delete), `PUT /api/basket/items`, `POST /api/basket/checkout`, `/api/orders/mine`, `/api/orders/{id}`. The saga (message consumers) is not user-facing and passes no requester.
+- **Errors**: `ExceptionMiddleware` returns `application/problem+json` (`status`, `title`, `detail`, `traceId`, plus an `error` field kept for older clients). Known exceptions map to 400/401/404/409/503. Anything else is a generic 500, and the full exception is only in the server log under the same `traceId`.
 - Catalog writes (products and categories) need the `Admin` role.
 
 ## Invariants

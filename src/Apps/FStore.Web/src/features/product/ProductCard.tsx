@@ -14,12 +14,7 @@ export const ProductCard = ({ product }: ProductCardProps) => {
   const navigate = useNavigate();
 
   const handleAddToCard = () => {
-    addToBasket.mutate({
-      productId: product.id,
-      productName: product.name,
-      price: product.price,
-      quantity: 1,
-    })
+    addToBasket.mutate({ productId: product.id, quantity: 1 });
   };
 
   const { data: category, isLoading } = useQuery({

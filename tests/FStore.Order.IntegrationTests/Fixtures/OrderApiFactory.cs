@@ -1,8 +1,10 @@
 using FStore.Order.Infrastructure.Data;
+using FStore.Order.IntegrationTests.Auth;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Respawn;
@@ -31,6 +33,16 @@ public class OrderApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     {
         builder.UseEnvironment("Testing");
 
+        builder.ConfigureAppConfiguration((_, config) =>
+        {
+            config.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Jwt:SigningKeyBase64"] = TestTokens.SigningKeyBase64,
+                ["Jwt:Issuer"] = TestTokens.Issuer,
+                ["Jwt:Audience"] = TestTokens.Audience
+            });
+        });
+
         builder.ConfigureLogging(logging =>
         {
             logging.ClearProviders();
@@ -47,6 +59,15 @@ public class OrderApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
             services.AddDbContext<OrderDbContext>(options =>
                 options.UseSqlServer(_dbContainer.GetConnectionString()));
         });
+    }
+
+    /// <summary>An HTTP client that sends a real, signed bearer token for <paramref name="userId"/>.</summary>
+    public HttpClient CreateClientFor(Guid userId, params string[] roles)
+    {
+        var client = CreateClient();
+        client.DefaultRequestHeaders.Authorization =
+            new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", TestTokens.Create(userId, roles));
+        return client;
     }
 
     public async Task ResetDatabaseAsync()

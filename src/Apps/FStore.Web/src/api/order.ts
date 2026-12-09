@@ -1,5 +1,4 @@
 import { http } from './client';
-import { getUserIdFromToken } from './auth.ts'
 
 export interface OrderItem {
   productId: string;
@@ -25,14 +24,8 @@ export const getOrderById = async (id: string): Promise<Order> => {
   return data;
 };
 
-export const getOrdersByUser = async (): Promise<Order[]> => {
-  const userId = getUserIdFromToken();
-
-  if (!userId) {
-    throw new Error('User is not authenticated');
-  }
-
-  const { data } = await http.get<Order[]>(`/order/api/orders/user/${userId}`);
+export const getMyOrders = async (): Promise<Order[]> => {
+  const { data } = await http.get<Order[]>('/order/api/orders/mine');
   return data;
 };
 

@@ -51,12 +51,8 @@ describe('ProductCard', () => {
     const button = screen.getByRole('button', { name: /Add to Cart/i });
     fireEvent.click(button);
 
-    expect(mockMutate).toHaveBeenCalledWith({
-      productId: '1',
-      productName: 'Gaming Laptop',
-      price: 1499.99,
-      quantity: 1,
-    });
+    // Only { productId, quantity }: the server owns the name and price.
+    expect(mockMutate).toHaveBeenCalledWith({ productId: '1', quantity: 1 });
   });
 
   it('disables button when out of stock', async () => {

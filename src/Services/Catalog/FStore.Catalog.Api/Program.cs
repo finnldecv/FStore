@@ -1,13 +1,11 @@
-using System.Text;
 using FStore.Catalog.Application;
 using FStore.Catalog.Infrastructure;
 using FStore.Catalog.Infrastructure.Data;
+using FStore.Common.Auth;
 using FStore.Common.Middleware;
 using FStore.EventBus;
 using MassTransit;
-using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.IdentityModel.Tokens;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -58,66 +56,7 @@ builder.Services.AddMassTransit(x =>
   }
 });
 
-var jwtKey = builder.Configuration["JwtSettings:Key"];
-
-if (string.IsNullOrWhiteSpace(jwtKey))
-{
-  throw new InvalidOperationException(
-      "JWT configuration missing: JwtSettings:Key"
-  );
-}
-
-byte[] keyBytes;
-
-try
-{
-  keyBytes = Convert.FromBase64String(jwtKey);
-}
-catch (FormatException)
-{
-  throw new InvalidOperationException(
-      "JwtSettings:Key must be a valid Base64 string."
-  );
-}
-
-if (keyBytes.Length < 32)
-{
-  throw new InvalidOperationException(
-      "JWT signing key must contain at least 32 bytes."
-  );
-}
-
-builder.Services
-    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
-    .AddJwtBearer(options =>
-    {
-      options.MapInboundClaims = false;
-
-      options.TokenValidationParameters =
-          new TokenValidationParameters
-          {
-            ValidateIssuer = true,
-            ValidateAudience = true,
-            ValidateLifetime = true,
-            ValidateIssuerSigningKey = true,
-
-            ValidIssuer =
-                  builder.Configuration["JwtSettings:Issuer"],
-
-            ValidAudience =
-                  builder.Configuration["JwtSettings:Audience"],
-
-            IssuerSigningKey =
-                  new SymmetricSecurityKey(keyBytes),
-
-            NameClaimType = "name",
-            RoleClaimType = "role",
-
-            ClockSkew = TimeSpan.FromSeconds(30)
-          };
-    });
-
-builder.Services.AddAuthorization();
+builder.Services.AddFStoreJwtAuth(builder.Configuration);
 
 var app = builder.Build();
 

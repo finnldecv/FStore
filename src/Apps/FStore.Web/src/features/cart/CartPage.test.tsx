@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '../../test/test-utils';
+import { render, screen, fireEvent } from '../../test/test-utils';
 import { CartPage } from './CartPage';
 
 vi.mock('../auth/AuthContext', async (importOriginal) => {
@@ -10,11 +10,11 @@ vi.mock('../auth/AuthContext', async (importOriginal) => {
   };
 });
 
-const mockUpdateBasket = vi.fn();
+const mockSetBasketItem = vi.fn();
 const mockClearBasket = vi.fn();
 vi.mock('./hooks', () => ({
   useBasket: vi.fn(),
-  useUpdateBasket: () => ({ mutate: mockUpdateBasket, isPending: false }),
+  useSetBasketItem: () => ({ mutate: mockSetBasketItem, isPending: false }),
   useClearBasket: () => ({ mutate: mockClearBasket, isPending: false }),
 }));
 
@@ -59,5 +59,39 @@ describe('CartPage', () => {
     expect(screen.getAllByText(/\$2050\.00/i).length).toBeGreaterThan(0);
 
     expect(screen.getByRole('button', { name: /Proceed to Checkout/i })).toBeInTheDocument();
+  });
+
+  const twoItems = {
+    data: {
+      userId: 'user1',
+      items: [
+        { productId: '1', productName: 'Laptop', price: 1000, quantity: 2 },
+        { productId: '2', productName: 'Mouse', price: 50, quantity: 1 },
+      ],
+    },
+    isLoading: false,
+    error: null,
+  };
+
+  it('changing a quantity sends only the product id and the new quantity', () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    vi.mocked(useBasket).mockReturnValue(twoItems as any);
+    mockSetBasketItem.mockClear();
+
+    render(<CartPage />);
+    fireEvent.change(screen.getAllByRole('spinbutton')[0], { target: { value: '5' } });
+
+    expect(mockSetBasketItem).toHaveBeenCalledWith({ productId: '1', quantity: 5 });
+  });
+
+  it('removing a line sets its quantity to zero', () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    vi.mocked(useBasket).mockReturnValue(twoItems as any);
+    mockSetBasketItem.mockClear();
+
+    render(<CartPage />);
+    fireEvent.click(screen.getAllByRole('button', { name: /Remove/i })[1]);
+
+    expect(mockSetBasketItem).toHaveBeenCalledWith({ productId: '2', quantity: 0 });
   });
 });

@@ -49,6 +49,6 @@ public class RegisterCommandHandlerTests
 
     var act = () => handler.Handle(command, CancellationToken.None);
 
-    await act.Should().ThrowAsync<Exception>().WithMessage("*Password too weak");
+    await act.Should().ThrowAsync<FStore.Common.Exceptions.AppException>().WithMessage("*Password too weak");
   }
 }

@@ -1,3 +1,4 @@
+using FStore.Basket.Infrastructure.Catalog;
 using FStore.Basket.Infrastructure.Data;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -23,6 +24,17 @@ public static class DependencyInjection
     });
 
     services.AddScoped<IBasketRepository, RedisBasketRepository>();
+
+    var catalogBaseUrl = configuration["Services:Catalog:BaseUrl"];
+    if (string.IsNullOrWhiteSpace(catalogBaseUrl) || !Uri.TryCreate(catalogBaseUrl, UriKind.Absolute, out var catalogUri))
+      throw new InvalidOperationException("Services:Catalog:BaseUrl is required and must be an absolute URL.");
+
+    // Short timeout and no retry here: a slow Catalog must fail fast (the retry policy comes in Phase 3).
+    services.AddHttpClient<ICatalogClient, CatalogClient>(client =>
+    {
+      client.BaseAddress = catalogUri;
+      client.Timeout = TimeSpan.FromSeconds(3);
+    });
 
     return services;
   }

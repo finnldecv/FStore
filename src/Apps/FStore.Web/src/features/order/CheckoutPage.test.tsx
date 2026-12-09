@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '../../test/test-utils';
 import userEvent from '@testing-library/user-event';
 import { CheckoutPage } from './CheckoutPage';
-import { http } from '../../api/client';
+import { checkoutBasket } from '../../api/basket';
 import { useBasket } from '../cart/hooks';
 
 vi.mock('../auth/AuthContext', async (importOriginal) => {
@@ -13,8 +13,8 @@ vi.mock('../auth/AuthContext', async (importOriginal) => {
   };
 });
 
-vi.mock('../../api/client', () => ({
-  http: { post: vi.fn() },
+vi.mock('../../api/basket', () => ({
+  checkoutBasket: vi.fn(),
 }));
 
 vi.mock('../cart/hooks', () => ({
@@ -51,7 +51,7 @@ describe('CheckoutPage', () => {
 
   it('submits order and redirects on success', async () => {
     const user = userEvent.setup();
-    vi.mocked(http.post).mockResolvedValueOnce({ data: { message: 'Success' } });
+    vi.mocked(checkoutBasket).mockResolvedValueOnce();
 
     render(<CheckoutPage />);
 
@@ -61,8 +61,8 @@ describe('CheckoutPage', () => {
     await user.click(screen.getByRole('button', { name: /Place Order/i }));
 
     await waitFor(() => {
-      expect(http.post).toHaveBeenCalledWith('/basket/api/basket/checkout', {
-        userId: '123',
+      // The server takes the user from the token: the request carries no userId.
+      expect(checkoutBasket).toHaveBeenCalledWith({
         shippingAddress: '123 Main St',
         notes: 'Leave at door',
       });

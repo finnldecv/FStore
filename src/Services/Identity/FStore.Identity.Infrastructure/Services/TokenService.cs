@@ -1,6 +1,7 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
+using FStore.Common.Auth;
 using FStore.Identity.Application.Services;
 using FStore.Identity.Domain.Entities;
 using Microsoft.AspNetCore.Identity;
@@ -46,7 +47,7 @@ public class TokenService : ITokenService
 
     claims.AddRange(roleClaims);
 
-    var keyBytes = Convert.FromBase64String(_options.Key);
+    var keyBytes = Convert.FromBase64String(_options.SigningKeyBase64);
 
     if (keyBytes.Length < 32)
     {

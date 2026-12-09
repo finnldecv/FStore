@@ -1,111 +1,164 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using AwesomeAssertions;
-using FStore.Basket.Application.Features.Baskets.Commands.CreateBasket;
-using FStore.Basket.Application.Features.Baskets.Commands.UpdateBasket;
 using FStore.Basket.Domain.Entities;
+using FStore.Basket.Infrastructure.Catalog;
 using FStore.Basket.IntegrationTests.Fixtures;
 
 namespace FStore.Basket.IntegrationTests.Controllers;
 
 public class BasketControllerTests : IClassFixture<BasketApiFactory>
 {
-  private readonly HttpClient _client;
+  private readonly BasketApiFactory _factory;
 
   public BasketControllerTests(BasketApiFactory factory)
   {
-    _client = factory.CreateClient();
+    _factory = factory;
+  }
+
+  private Guid AddProduct(decimal price = 100m, int stock = 10, string name = "Laptop")
+  {
+    var id = Guid.NewGuid();
+    _factory.Catalog.Set(new CatalogProduct(id, name, price, stock));
+    return id;
   }
 
   [Fact]
-  public async Task CreateThenGetReturnsBasket()
+  public async Task WithoutATokenEveryEndpointIsUnauthorized()
+  {
+    var client = _factory.CreateClient();
+
+    (await client.GetAsync("/api/basket")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    (await client.PutAsJsonAsync("/api/basket/items", new { productId = Guid.NewGuid(), quantity = 1 }))
+      .StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    (await client.DeleteAsync("/api/basket")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    (await client.PostAsJsonAsync("/api/basket/checkout", new { shippingAddress = "x" }))
+      .StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+  }
+
+  [Fact]
+  public async Task SetItemThenGetReturnsTheCallersBasket()
   {
     var userId = Guid.NewGuid();
-    var command = new CreateBasketCommand(userId, new List<BasketItemDto>
-    {
-      new(Guid.NewGuid(), "Laptop", 1499.99m ,2)
-    });
+    var productId = AddProduct(price: 1499.99m);
+    var client = _factory.CreateClientFor(userId);
 
-    var createReponse = await _client.PostAsJsonAsync("/api/basket", command);
-    createReponse.StatusCode.Should().Be(HttpStatusCode.OK);
+    var put = await client.PutAsJsonAsync("/api/basket/items", new { productId, quantity = 2 });
+    put.StatusCode.Should().Be(HttpStatusCode.OK);
 
-    var getResponse = await _client.GetAsync($"/api/basket/{userId}");
-    getResponse.StatusCode.Should().Be(HttpStatusCode.OK);
-
-    var basket = await getResponse.Content.ReadFromJsonAsync<ShoppingCart>();
-    basket.Should().NotBeNull();
+    var get = await client.GetAsync("/api/basket");
+    get.StatusCode.Should().Be(HttpStatusCode.OK);
+    var basket = await get.Content.ReadFromJsonAsync<ShoppingCart>();
     basket!.UserId.Should().Be(userId);
-    basket.Items.Should().HaveCount(1);
+    basket.Items.Should().ContainSingle();
+    basket.Items[0].Quantity.Should().Be(2);
+    basket.Items[0].Price.Should().Be(1499.99m);
+  }
+
+  [Fact]
+  public async Task AClientSuppliedPriceIsIgnored()
+  {
+    var productId = AddProduct(price: 100m);
+    var client = _factory.CreateClientFor(Guid.NewGuid());
+
+    var json = JsonSerializer.Serialize(new { productId, quantity = 1, price = 0.01m, productName = "Free", stockQuantity = 999 });
+    var put = await client.PutAsync("/api/basket/items", new StringContent(json, System.Text.Encoding.UTF8, "application/json"));
+    put.StatusCode.Should().Be(HttpStatusCode.OK);
+
+    var basket = await (await client.GetAsync("/api/basket")).Content.ReadFromJsonAsync<ShoppingCart>();
+    basket!.Items[0].Price.Should().Be(100m);
     basket.Items[0].ProductName.Should().Be("Laptop");
   }
 
   [Fact]
-  public async Task GetWithUnknownUserReturnsNotFound()
+  public async Task UsersOnlySeeTheirOwnBasket()
   {
-    var response = await _client.GetAsync($"/api/basket/{Guid.NewGuid()}");
+    var productId = AddProduct();
+    var alice = _factory.CreateClientFor(Guid.NewGuid());
+    var bob = _factory.CreateClientFor(Guid.NewGuid());
+
+    await alice.PutAsJsonAsync("/api/basket/items", new { productId, quantity = 3 });
+
+    (await bob.GetAsync("/api/basket")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    (await bob.DeleteAsync("/api/basket")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    (await alice.GetAsync("/api/basket")).StatusCode.Should().Be(HttpStatusCode.OK);
+  }
+
+  [Fact]
+  public async Task UnknownProductReturnsNotFound()
+  {
+    var client = _factory.CreateClientFor(Guid.NewGuid());
+
+    var response = await client.PutAsJsonAsync("/api/basket/items", new { productId = Guid.NewGuid(), quantity = 1 });
+
     response.StatusCode.Should().Be(HttpStatusCode.NotFound);
   }
 
   [Fact]
-  public async Task UpdateWithExistingBasketReturnsNoContent()
+  public async Task QuantityOverStockReturnsBadRequest()
   {
-    var userId = Guid.NewGuid();
+    var productId = AddProduct(stock: 2);
+    var client = _factory.CreateClientFor(Guid.NewGuid());
 
-    await _client.PostAsJsonAsync("/api/basket",
-    new CreateBasketCommand(userId, new List<BasketItemDto>
-    {
-      new(Guid.NewGuid(), "Laptop", 1499.99m, 1)
-    }));
+    var response = await client.PutAsJsonAsync("/api/basket/items", new { productId, quantity = 3 });
 
-    var updateCommand = new UpdateBasketCommand(userId, new List<UpdateBasketItemDto>
-      {
-        new(Guid.NewGuid(), "Laptop", 1499.99m, 5)
-      });
-
-    var updateResponse = await _client.PutAsJsonAsync(
-      $"/api/basket/{userId}", updateCommand
-    );
-    updateResponse.StatusCode.Should().Be(HttpStatusCode.NoContent);
-
-    var getResponse = await _client.GetAsync($"/api/basket/{userId}");
-    var basket = await getResponse.Content.ReadFromJsonAsync<ShoppingCart>();
-    basket!.Items[0].Quantity.Should().Be(5);
+    response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
   }
 
   [Fact]
-  public async Task UpdateWithMissingBasketReturnsNotFound()
+  public async Task QuantityZeroRemovesTheLine()
   {
-    var userId = Guid.NewGuid();
-    var command = new UpdateBasketCommand(userId, new List<UpdateBasketItemDto>());
+    var productId = AddProduct();
+    var client = _factory.CreateClientFor(Guid.NewGuid());
+    await client.PutAsJsonAsync("/api/basket/items", new { productId, quantity = 2 });
 
-    var response = await _client.PutAsJsonAsync($"/api/basket/{userId}", command);
-    response.StatusCode.Should().Be(HttpStatusCode.NotFound);
+    await client.PutAsJsonAsync("/api/basket/items", new { productId, quantity = 0 });
+
+    (await client.GetAsync("/api/basket")).StatusCode.Should().Be(HttpStatusCode.NotFound);
   }
 
   [Fact]
-  public async Task DeleteWithExistingBasketReturnsNoContent()
+  public async Task DeleteRemovesTheCallersBasket()
   {
-    var userId = Guid.NewGuid();
-    await _client.PostAsJsonAsync("/api/basket",
-      new CreateBasketCommand(userId, new List<BasketItemDto>
-      {
-        new(Guid.NewGuid(), "Laptop", 1499.99m, 1)
-      })
-    );
+    var productId = AddProduct();
+    var client = _factory.CreateClientFor(Guid.NewGuid());
+    await client.PutAsJsonAsync("/api/basket/items", new { productId, quantity = 1 });
 
-    var deleteResponse = await _client.DeleteAsync($"/api/basket/{userId}");
-    deleteResponse.StatusCode.Should().Be(HttpStatusCode.NoContent);
-
-    var getResponse = await _client.GetAsync($"/api/basket/{userId}");
-    getResponse.StatusCode.Should().Be(HttpStatusCode.NotFound);
+    (await client.DeleteAsync("/api/basket")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+    (await client.GetAsync("/api/basket")).StatusCode.Should().Be(HttpStatusCode.NotFound);
   }
 
   [Fact]
-  public async Task DeleteWithMissingBasketReturnsNoContent()
+  public async Task CheckoutUsesTheCurrentCatalogPriceAndEmptiesTheBasket()
   {
-    var userId = Guid.NewGuid();
+    var productId = AddProduct(price: 100m);
+    var client = _factory.CreateClientFor(Guid.NewGuid());
+    await client.PutAsJsonAsync("/api/basket/items", new { productId, quantity = 1 });
 
-    var deleteResponse = await _client.DeleteAsync($"/api/basket/{userId}");
-    deleteResponse.StatusCode.Should().Be(HttpStatusCode.NotFound);
+    var checkout = await client.PostAsJsonAsync("/api/basket/checkout", new { shippingAddress = "1 Main St", notes = "n" });
+
+    checkout.StatusCode.Should().Be(HttpStatusCode.OK);
+    (await client.GetAsync("/api/basket")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+  }
+
+  [Fact]
+  public async Task CheckoutOfAnEmptyBasketReturnsBadRequest()
+  {
+    var client = _factory.CreateClientFor(Guid.NewGuid());
+
+    var checkout = await client.PostAsJsonAsync("/api/basket/checkout", new { shippingAddress = "1 Main St" });
+
+    checkout.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+  }
+
+  [Fact]
+  public async Task AnExpiredOrForgedTokenIsUnauthorized()
+  {
+    var client = _factory.CreateClient();
+    client.DefaultRequestHeaders.Authorization =
+      new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", "not.a.jwt");
+
+    (await client.GetAsync("/api/basket")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
   }
 }

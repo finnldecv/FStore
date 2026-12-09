@@ -1,3 +1,4 @@
+using FStore.Common.Exceptions;
 using FStore.Order.Domain.Enums;
 using FStore.Order.Infrastructure.Data;
 using FStore.EventBus;
@@ -25,6 +26,10 @@ public class CancelOrderCommandHandler : IRequestHandler<CancelOrderCommand, boo
             .FirstOrDefaultAsync(o => o.Id == request.OrderId, ct);
 
         if (order is null) return false;
+
+        // Someone else's order looks exactly like a missing one: 404, never 403.
+        if (request.Requester is not null && !request.Requester.CanAccess(order.UserId))
+            throw new NotFoundException("Order", request.OrderId);
 
         // Idempotent: a redelivered or repeated cancel is a no-op.
         if (order.Status == OrderStatus.Cancelled) return true;

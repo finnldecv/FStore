@@ -1,7 +1,7 @@
-import { getUserIdFromToken } from './auth.ts'
 import { http } from './client';
 import { isNotFound } from './errors';
 
+// The server owns names and prices. The client only ever sends { productId, quantity }.
 export interface BasketItem {
   productId: string;
   productName: string;
@@ -14,12 +14,14 @@ export interface Basket {
   items: BasketItem[];
 }
 
-export const getBasket = async (): Promise<Basket | null> => {
-  const userId = getUserIdFromToken();
-  if (!userId) return null;
+export interface CheckoutRequest {
+  shippingAddress: string;
+  notes?: string;
+}
 
+export const getBasket = async (): Promise<Basket | null> => {
   try {
-    const { data } = await http.get<Basket>(`/basket/api/basket/${userId}`);
+    const { data } = await http.get<Basket>('/basket/api/basket');
     return data;
   } catch (error) {
     if (isNotFound(error)) return null;
@@ -27,47 +29,28 @@ export const getBasket = async (): Promise<Basket | null> => {
   }
 };
 
-export const addToBasket = async (item: BasketItem): Promise<void> => {
-  const userId = getUserIdFromToken();
-  if (!userId) throw new Error('User not authenticated');
-
-  const existing = await getBasket();
-  const items = existing?.items ?? [];
-  const existingIndex = items.findIndex((i) => i.productId === item.productId);
-
-  if (existingIndex >= 0) {
-    items[existingIndex] = {
-      ...items[existingIndex],
-      quantity: items[existingIndex].quantity + item.quantity,
-    };
-  } else {
-    items.push(item);
-  }
-
-  const payload = { userId, items };
-
-  if (existing) {
-    await http.put(`/basket/api/basket/${userId}`, payload);
-  } else {
-    await http.post('/basket/api/basket', payload);
-  }
+/** Sets the quantity of one product. Quantity 0 removes the line. Returns the server-priced basket. */
+export const setBasketItem = async (productId: string, quantity: number): Promise<Basket> => {
+  const { data } = await http.put<Basket>('/basket/api/basket/items', { productId, quantity });
+  return data;
 };
 
-export const updateBasketItem = async (items: BasketItem[]): Promise<void> => {
-  const userId = getUserIdFromToken();
-  if (!userId) throw new Error('User not authenticated');
-
-  await http.put(`/basket/api/basket/${userId}`, { userId, items });
+/** Adds `quantity` to what is already in the basket for this product. */
+export const addToBasket = async (productId: string, quantity: number): Promise<Basket> => {
+  const existing = await getBasket();
+  const current = existing?.items.find((i) => i.productId === productId)?.quantity ?? 0;
+  return setBasketItem(productId, current + quantity);
 };
 
 export const clearBasket = async (): Promise<void> => {
-  const userId = getUserIdFromToken();
-  if (!userId) return;
-
   try {
-    await http.delete(`/basket/api/basket/${userId}`);
+    await http.delete('/basket/api/basket');
   } catch (error) {
     if (isNotFound(error)) return;
     throw error;
   }
+};
+
+export const checkoutBasket = async (request: CheckoutRequest): Promise<void> => {
+  await http.post('/basket/api/basket/checkout', request);
 };

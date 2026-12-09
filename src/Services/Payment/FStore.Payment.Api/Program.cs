@@ -1,3 +1,4 @@
+using FStore.Common.Auth;
 using FStore.Common.Middleware;
 using FStore.EventBus;
 using FStore.Payment.Application.Consumers;
@@ -13,6 +14,7 @@ builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
 builder.Services.AddOpenApi();
+builder.Services.AddFStoreJwtAuth(builder.Configuration);
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddScoped<IEventBus, MassTransitEventBus>();
 builder.Services.AddMassTransit(x =>

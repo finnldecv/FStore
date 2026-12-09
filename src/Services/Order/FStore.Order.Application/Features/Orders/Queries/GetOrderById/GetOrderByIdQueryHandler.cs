@@ -1,3 +1,4 @@
+using FStore.Common.Exceptions;
 using FStore.Order.Application.Features.Orders.DTOs;
 using FStore.Order.Infrastructure.Data;
 using MediatR;
@@ -19,6 +20,10 @@ public class GetOrderByIdQueryHandler : IRequestHandler<GetOrderByIdQuery, Order
         .FirstOrDefaultAsync(o => o.Id == request.Id, ct);
 
     if (order is null) return null;
+
+    // Someone else's order looks exactly like a missing one: 404, never 403.
+    if (!request.Requester.CanAccess(order.UserId))
+      throw new NotFoundException("Order", request.Id);
 
     return new OrderDto(
         order.Id,

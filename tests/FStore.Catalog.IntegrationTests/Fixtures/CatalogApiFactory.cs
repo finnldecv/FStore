@@ -47,9 +47,9 @@ public class CatalogApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     {
       config.AddInMemoryCollection(new Dictionary<string, string?>
         {
-            {"JwtSettings:Key", "super_secret_key_that_is_at_least_32_characters_long!"},
-            {"JwtSettings:Issuer", "FStore.Identity"},
-            {"JwtSettings:Audience", "FStore.Client"}
+            {"Jwt:SigningKeyBase64", "dGVzdC1vbmx5LWtleS1mb3ItY2F0YWxvZy1pbnRlZ3JhdGlvbi10ZXN0cw=="},
+            {"Jwt:Issuer", "FStore.Identity"},
+            {"Jwt:Audience", "FStore.Client"}
         });
     });
     builder.ConfigureLogging(logging =>

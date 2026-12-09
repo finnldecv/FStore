@@ -1,7 +1,8 @@
+using FStore.Basket.Infrastructure.Catalog;
 using FStore.Basket.Infrastructure.Data;
+using FStore.Common.Exceptions;
 using FStore.EventBus;
 using FStore.EventBus.Events;
-using MassTransit;
 using MediatR;
 
 namespace FStore.Basket.Application.Features.Baskets.Commands.CheckoutBasket;
@@ -10,33 +11,61 @@ public class CheckoutBasketCommandHandler : IRequestHandler<CheckoutBasketComman
 {
   private readonly IBasketRepository _repository;
   private readonly IEventBus _eventBus;
+  private readonly ICatalogClient _catalog;
 
-  public CheckoutBasketCommandHandler(IBasketRepository repository, IEventBus eventBus)
+  public CheckoutBasketCommandHandler(IBasketRepository repository, IEventBus eventBus, ICatalogClient catalog)
   {
     _repository = repository;
     _eventBus = eventBus;
+    _catalog = catalog;
   }
+
   public async Task<bool> Handle(CheckoutBasketCommand request, CancellationToken ct)
   {
+    if (string.IsNullOrWhiteSpace(request.ShippingAddress))
+      throw new AppException("ShippingAddress is required.");
+    if (request.ShippingAddress.Length > 500 || request.Notes?.Length > 2000)
+      throw new AppException("ShippingAddress (max 500) or Notes (max 2000) is too long.");
+
     var basket = await _repository.GetBasketAsync(request.UserId);
 
     if (basket is null || !basket.Items.Any())
       return false;
+
+    // Prices stored in the cart are never trusted: re-fetch every line from Catalog, bypassing the cache.
+    var items = new List<BasketCheckoutItem>();
+    var problems = new List<string>();
+
+    foreach (var line in basket.Items)
+    {
+      var product = await _catalog.GetProductAsync(line.ProductId, bypassCache: true, ct);
+
+      if (product is null)
+        problems.Add($"'{line.ProductName}' is no longer available.");
+      else if (line.Quantity > product.StockQuantity)
+        problems.Add($"'{product.Name}': only {product.StockQuantity} in stock, {line.Quantity} in your basket.");
+      else
+        items.Add(new BasketCheckoutItem
+        {
+          ProductId = product.Id,
+          ProductName = product.Name,
+          UnitPrice = product.Price,
+          Quantity = line.Quantity
+        });
+    }
+
+    if (problems.Count > 0)
+      throw new AppException("Cannot checkout: " + string.Join(" ", problems));
 
     var checkoutEvent = new BasketCheckoutEvent
     {
       UserId = request.UserId,
       ShippingAddress = request.ShippingAddress,
       Notes = request.Notes,
-      Items = basket.Items.Select(i => new BasketCheckoutItem
-      {
-        ProductId = i.ProductId,
-        ProductName = i.ProductName,
-        UnitPrice = i.Price,
-        Quantity = i.Quantity
-      }).ToList()
+      Items = items
     };
 
+    // Publish first, then delete the cart (Phase 3 makes this safe with the outbox).
     await _eventBus.PublishAsync(checkoutEvent, ct);
 
     await _repository.DeleteBasketAsync(request.UserId);

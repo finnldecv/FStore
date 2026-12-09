@@ -49,11 +49,11 @@ public class IdentityApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     {
       config.AddInMemoryCollection(new Dictionary<string, string?>
         {
-            {"JwtSettings:Key", "pqyMgYn7rhlp7PEBLzgPLX9/z5QA7NMZezUMoKkYEtI="},
-            {"JwtSettings:Issuer", "FStore.Identity"},
-            {"JwtSettings:Audience", "FStore.Client"},
+            {"Jwt:SigningKeyBase64", "dGVzdC1vbmx5LWtleS1mb3ItaWRlbnRpdHktaW50ZWdyYXRpb24tdGVzdHM="},
+            {"Jwt:Issuer", "FStore.Identity"},
+            {"Jwt:Audience", "FStore.Client"},
             {"AdminSettings:Email", "admin@test.com"},
-            {"AdminSettings:Password", "Admin123!"}
+            {"AdminSettings:Password", "Test_Admin_2026!"}
         });
     });
     builder.ConfigureServices(services =>

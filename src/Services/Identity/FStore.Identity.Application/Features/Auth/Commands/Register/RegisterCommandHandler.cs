@@ -1,3 +1,4 @@
+using FStore.Common.Exceptions;
 using MediatR;
 using Microsoft.AspNetCore.Identity;
 using FStore.Identity.Domain.Entities;
@@ -28,14 +29,14 @@ public class RegisterCommandHandler : IRequestHandler<RegisterCommand, string>
 
     if (!result.Succeeded)
     {
-      throw new Exception(string.Join(", ", result.Errors.Select(e => e.Description)));
+      throw new AppException(string.Join(", ", result.Errors.Select(e => e.Description)));
     }
 
     var roleResult = await _userManager.AddToRoleAsync(user, UserRoles.Customer);
     if (!roleResult.Succeeded)
     {
       await _userManager.DeleteAsync(user);
-      throw new Exception(string.Join(", ", roleResult.Errors.Select(e => e.Description)));
+      throw new AppException(string.Join(", ", roleResult.Errors.Select(e => e.Description)));
     }
 
     return user.Id;

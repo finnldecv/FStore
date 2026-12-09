@@ -28,12 +28,7 @@ export const ProductDetailPage = () => {
     if (!product) return;
 
     addToBasket.mutate(
-      {
-        productId: product.id,
-        productName: product.name,
-        price: product.price,
-        quantity,
-      },
+      { productId: product.id, quantity },
       {
         onSuccess: () => {
           setAdded(true);

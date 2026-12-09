@@ -2,13 +2,9 @@ import { useState } from 'react';
 import { Container, Row, Col, Card, Button, Form, Alert, Spinner } from 'react-bootstrap';
 import { useNavigate, Link } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { http } from '../../api/client';
+import { checkoutBasket } from '../../api/basket';
 import { useBasket } from '../cart/hooks';
 import { useAuth } from '../auth/AuthContext';
-
-interface CheckoutResponse {
-  message: string;
-}
 
 export const CheckoutPage = () => {
   const { userId } = useAuth();
@@ -22,11 +18,7 @@ export const CheckoutPage = () => {
 
   const checkoutMutation = useMutation({
     mutationFn: async () => {
-      await http.post<CheckoutResponse>('/basket/api/basket/checkout', {
-        userId,
-        shippingAddress,
-        notes,
-      });
+      await checkoutBasket({ shippingAddress, notes });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['basket', userId] });
@@ -34,7 +26,7 @@ export const CheckoutPage = () => {
     },
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     onError: (error: any) => {
-      setErrorMsg(error.message || 'Checkout failed. Please try again.');
+      setErrorMsg(error.response?.data?.error || error.message || 'Checkout failed. Please try again.');
     },
   });
 

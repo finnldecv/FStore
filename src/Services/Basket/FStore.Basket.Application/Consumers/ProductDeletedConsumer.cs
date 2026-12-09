@@ -1,3 +1,4 @@
+using FStore.Basket.Infrastructure.Catalog;
 using FStore.Basket.Infrastructure.Data;
 using FStore.EventBus.Events;
 using MassTransit;
@@ -8,13 +9,16 @@ namespace FStore.Basket.Application.Consumers;
 public class ProductDeletedConsumer : IConsumer<ProductDeletedEvent>
 {
   private readonly IBasketRepository _repository;
+  private readonly ICatalogClient _catalog;
   private readonly ILogger<ProductDeletedConsumer> _logger;
 
   public ProductDeletedConsumer(
       IBasketRepository repository,
+      ICatalogClient catalog,
       ILogger<ProductDeletedConsumer> logger)
   {
     _repository = repository;
+    _catalog = catalog;
     _logger = logger;
   }
 
@@ -23,6 +27,8 @@ public class ProductDeletedConsumer : IConsumer<ProductDeletedEvent>
     var productId = context.Message.ProductId;
 
     _logger.LogWarning("Product {ProductId} was deleted. Cleaning up carts.", productId);
+
+    await _catalog.InvalidateAsync(productId);
 
     var affectedUserIds = await _repository.GetUserIdsByProductAsync(productId);
 

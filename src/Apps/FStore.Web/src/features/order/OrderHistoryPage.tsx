@@ -1,12 +1,12 @@
 import { Container, Table, Badge, Spinner, Alert, Card } from 'react-bootstrap';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { getOrdersByUser } from '../../api/order';
+import { getMyOrders } from '../../api/order';
 
 export const OrderHistoryPage = () => {
   const { data: orders, isLoading, error } = useQuery({
     queryKey: ['orders'],
-    queryFn: getOrdersByUser,
+    queryFn: getMyOrders,
   });
 
   if (isLoading) {

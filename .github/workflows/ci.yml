@@ -26,6 +26,12 @@ jobs:
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
+      - name: Generate throw-away JWT settings for tests
+        run: |
+          echo "Jwt__SigningKeyBase64=$(openssl rand -base64 32)" >> "$GITHUB_ENV"
+          echo "Jwt__Issuer=FStore.Identity" >> "$GITHUB_ENV"
+          echo "Jwt__Audience=FStore.Client" >> "$GITHUB_ENV"
+
       - name: List root files
         run: ls -la
 
@@ -76,14 +82,17 @@ jobs:
           dotnet test tests/FStore.Order.IntegrationTests/FStore.Order.IntegrationTests.csproj 
           --no-build --configuration Release --verbosity normal
 
+      - name: Run Common unit tests
+        run: >
+          dotnet test tests/FStore.Common.UnitTests/FStore.Common.UnitTests.csproj
+          --no-build --configuration Release --verbosity normal
+
       - name: Run Identity unit tests
         run: >
           dotnet test tests/FStore.Identity.UnitTests/FStore.Identity.UnitTests.csproj
           --no-build --configuration Release --verbosity normal
 
       - name: Run Identity integration tests
-        env:
-          JwtSettings__SigningKeyBase64: ${{ secrets.JWT_SIGNING_KEY }}
         run: >
           dotnet test tests/FStore.Identity.IntegrationTests/FStore.Identity.IntegrationTests.csproj
           --no-build --configuration Release --verbosity normal
