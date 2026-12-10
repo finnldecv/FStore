@@ -1,0 +1,80 @@
+# Deployment
+
+FStore runs with Docker Compose on one VPS. CI (`.github/workflows/ci.yml`) builds and tests, and on a push to `master` publishes seven images to GHCR (`catalog-api`, `basket-api`, `order-api`, `identity-api`, `payment-api`, `apigateway`, `web`, prefixed `fstore-`). `docker-compose.prod.yml` runs them.
+
+## Layout
+
+```text
+/opt/fstore/
+  docker-compose.prod.yml
+  .env                  # never committed; start from .env.example
+```
+
+Only the web (`WEB_PORT`, 5173) and gateway (`GATEWAY_PORT`, 5000) ports are published. SQL Server, Redis, RabbitMQ and the APIs stay on the internal network. A TLS-terminating proxy sits in front of both.
+
+## Variables that matter at launch
+
+| Variable | Purpose |
+| --- | --- |
+| `GHCR_OWNER`, `IMAGE_TAG` | Which images to run (`IMAGE_TAG` is a commit SHA or `latest`). |
+| `PUBLIC_API_ORIGIN` | The origin the browser calls (`https://api.example.com`). Served to the web app at runtime through `/config.js` and used in the CSP `connect-src`. Required. |
+| `CORS_ALLOWED_ORIGINS` | The web origin(s), comma separated, no path (`https://app.example.com`). Required: the gateway refuses to start in Production without a valid list. |
+| `TRUSTED_PROXY_NETWORK` | CIDR of the proxy in front of the gateway, so each client gets its own rate-limit bucket. |
+| `IMAGE_ORIGINS` | Hosts product images may come from. Feeds the web CSP and Catalog's allow-list. Set it in production (empty keeps `img-src https:`). |
+| `JWT_SECRET_KEY`, `SQL_SA_PASSWORD`, `RABBITMQ_*`, `ADMIN_*` | Secrets; see `.env.example`. |
+
+Optional tuning (defaults are fine): `BasketCheckout__PublishTimeoutSeconds` (5), `RefreshTokenCleanup__{Enabled,IntervalMinutes,GraceDays}` (true, 60, 1).
+
+**Same-site rule.** The web origin and the API origin must share a registrable domain (`app.example.com` and `api.example.com`), or the `SameSite=Strict` refresh cookie is never sent and users are signed out on reload.
+
+## Deploy, roll back
+
+```bash
+docker compose -f docker-compose.prod.yml pull
+docker compose -f docker-compose.prod.yml up -d
+docker compose -f docker-compose.prod.yml ps        # all healthy
+```
+
+Rollback: set `IMAGE_TAG` to the previous commit SHA and run the same two commands. Migrations are additive, so the previous image still works with the newer schema.
+
+## TLS proxy example (Caddy, one option)
+
+```text
+app.example.com {
+    reverse_proxy 127.0.0.1:5173
+}
+api.example.com {
+    reverse_proxy 127.0.0.1:5000
+}
+```
+
+Set `TRUSTED_PROXY_NETWORK` to the network the proxy connects from.
+
+## Backups and a restore check
+
+Back up the named volumes: SQL Server data (all four databases), Redis (carts, checkout attempts) and RabbitMQ.
+
+```bash
+docker compose -f docker-compose.prod.yml exec catalogdb /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$SQL_SA_PASSWORD" \
+  -Q "BACKUP DATABASE FStore_Catalog TO DISK='/var/opt/mssql/backup/catalog.bak'"   # repeat for Identity, Order, Payment
+```
+
+Restore check: restore the files into a throw-away compose project, start it, and confirm `/health/ready` is 200 and a known order is readable. Do it before you rely on the backups.
+
+## Stuck checkout attempts
+
+A checkout attempt (`basket:checkout:{userId}` in Redis) stays `InFlight` until Order confirms an order for it. If the event never reaches Order (a message in an `_error` queue, or lost), the user sees "previous checkout is still being confirmed" for a changed cart. Check the Order database for the attempt's `CheckoutId` (`SELECT * FROM Orders WHERE CheckoutId = '...'`) and the `_error` queues. If no order can ever exist, remove the key: `redis-cli DEL basket:checkout:<userId>`.
+
+## Failed messages
+
+See the README section "Failed messages". The **Move messages** tab needs the shovel plugin: `rabbitmq-plugins enable rabbitmq_shovel rabbitmq_shovel_management`.
+
+## Manual steps before the first deploy (you do these)
+
+- [ ] Rotate the JWT key (`openssl rand -base64 32` into `JWT_SECRET_KEY`); every session ends.
+- [ ] Rotate the SQL `sa` password in `.env` and in SQL Server (`ALTER LOGIN sa WITH PASSWORD = ...`), or recreate a disposable volume.
+- [ ] Change the existing admin's password through Identity (`ADMIN_PASSWORD` only applies on first creation).
+- [ ] Decide on purging old secrets from git history (`git filter-repo`, force-push, re-clone). Treat them as compromised either way.
+- [ ] Set the GitHub repository variable `PUBLIC_API_ORIGIN` before the first push to `master`.
+- [ ] Set `CORS_ALLOWED_ORIGINS`, `PUBLIC_API_ORIGIN`, `TRUSTED_PROXY_NETWORK` and `IMAGE_ORIGINS` in the production `.env`.
+- [ ] Check for duplicate `PaymentRecords.OrderId` before the unique-index migration: `SELECT OrderId, COUNT(*) FROM PaymentRecords GROUP BY OrderId HAVING COUNT(*) > 1`.

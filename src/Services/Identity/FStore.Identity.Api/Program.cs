@@ -5,6 +5,7 @@ using FStore.Identity.Domain.Entities;
 using FStore.Common.Auth;
 using FStore.Identity.Infrastructure;
 using FStore.Identity.Infrastructure.Data;
+using FStore.Identity.Infrastructure.Services;
 using FStore.Identity.Application;
 using Microsoft.AspNetCore.Identity;
 using FStore.Common.Middleware;
@@ -29,6 +30,8 @@ builder.Services.AddDataProtection()
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddFStoreJwtAuth(builder.Configuration);
+builder.Services.AddRefreshTokenCleanup(builder.Configuration, builder.Environment);
+
 
 builder.Services.AddIdentityCore<ApplicationUser>()
   .AddRoles<IdentityRole>()

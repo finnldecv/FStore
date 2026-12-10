@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using FStore.Basket.Infrastructure.Data;
 using FStore.EventBus.Events;
 using FStore.Order.Domain.Enums;
 using MassTransit.Testing;
@@ -26,6 +27,20 @@ public class CheckoutSagaTests : IAsyncLifetime
     (await _saga.Harness.Consumed.Any<OrderConfirmedEvent>(x => x.Context.Message.TotalAmount == 30m)).Should().BeTrue();
     (await _saga.Harness.Consumed.Any<PaymentProcessedEvent>(x => x.Context.Message.IsSuccessful)).Should().BeTrue();
     (await _saga.Harness.Published.Any<OrderCancelledEvent>()).Should().BeFalse();
+  }
+
+  [Fact]
+  public async Task TheCreatedOrderResolvesTheUsersInFlightCheckoutAttempt()
+  {
+    var productId = await _saga.SeedProductAsync(stock: 10);
+    var userId = Guid.NewGuid();
+    var checkoutId = Guid.NewGuid();
+    await _saga.Baskets.BeginCheckoutAttemptAsync(userId, "fp", [new CheckoutAttemptItem(productId, 3)], checkoutId);
+
+    await _saga.PublishCheckoutAsync(userId, checkoutId, productId, quantity: 3, unitPrice: 10m);
+
+    await SagaFixture.PollAsync(async () =>
+      (await _saga.Baskets.GetCheckoutAttemptAsync(userId))!.State == CheckoutAttemptState.Resolved);
   }
 
   [Fact]

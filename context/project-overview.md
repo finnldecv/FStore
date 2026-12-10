@@ -76,7 +76,7 @@ The production-readiness roadmap is in `docs/project-plan.md`.
 - A separate Inventory service, an orchestrated saga or a state-machine service.
 - Kubernetes or a cloud-managed deployment.
 - Shipping and fulfilment workflows beyond the `Shipped` and `Delivered` status transitions in the domain.
-- Image upload and media storage (products use a pasted image URL; upload needs its own spec), multiple images per product beyond the Phase 7 gallery, reviews, wishlists, coupons and multi-currency pricing.
+- Image upload and media storage (upload needs its own spec), multiple images per product beyond the Phase 7 gallery, reviews, wishlists, coupons and multi-currency pricing.
 - Rewriting git history to purge leaked secrets (optional manual step for the user).
 
 ## Success Criteria

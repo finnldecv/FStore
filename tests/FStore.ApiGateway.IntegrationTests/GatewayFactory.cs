@@ -22,6 +22,7 @@ public class GatewayFactory : WebApplicationFactory<Program>
   public const string Issuer = "FStore.Identity";
   public const string Audience = "FStore.Client";
   public const int AuthPerMinute = 3;
+  public const string AllowedOrigin = "https://app.example.com";
 
   private readonly WebApplication _backend;
 
@@ -47,6 +48,7 @@ public class GatewayFactory : WebApplicationFactory<Program>
         ["Jwt:SigningKeyBase64"] = SigningKeyBase64,
         ["Jwt:Issuer"] = Issuer,
         ["Jwt:Audience"] = Audience,
+        ["Cors:AllowedOrigins"] = AllowedOrigin,
         ["RateLimiting:AuthPerMinute"] = AuthPerMinute.ToString(),
         ["RateLimiting:RefreshPerMinute"] = "1000",
         ["RateLimiting:GlobalPerMinute"] = "1000"

@@ -56,6 +56,9 @@ Update the relevant context file whenever the implementation changes:
 - Feature scope or user flow → `project-overview.md`
 - Progress, decisions and open questions → `progress-tracker.md` (always)
 - User-visible setup or behaviour → `README.md`
+- Deployment, env variables at launch, backups, manual steps → `deployment.md`
+- Endpoints, auth policies, request and response shapes, events per flow → `api-reference.md`
+- Deferred work and follow-ups → `backlog.md`
 
 ## Before Moving to the Next Unit
 

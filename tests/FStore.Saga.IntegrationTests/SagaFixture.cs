@@ -55,7 +55,10 @@ public sealed class SagaFixture : IAsyncDisposable
       x.AddConsumer<StockReservedConsumer>();
       x.AddConsumer<StockReservationFailedConsumer>();
       x.AddConsumer<PaymentProcessedConsumer>();
-      x.AddConsumer<OrderCreatedConsumer>();
+      x.AddConsumer<FStore.Catalog.Application.Consumers.OrderCreatedConsumer>()
+        .Endpoint(e => e.Name = "catalog-order-created");
+      x.AddConsumer<FStore.Basket.Application.Consumers.OrderCreatedConsumer>()
+        .Endpoint(e => e.Name = "basket-order-created");
       x.AddConsumer<OrderConfirmedConsumer>();
       // Catalog and Basket both consume OrderCancelledEvent: each needs its own queue.
       x.AddConsumer<FStore.Catalog.Application.Consumers.OrderCancelledConsumer>()
@@ -189,5 +192,38 @@ public sealed class FakeBasketRepository : IBasketRepository
   public Task<bool> TryMarkRestoredAsync(Guid orderId)
   {
     lock (_gate) return Task.FromResult(_restored.Add(orderId));
+  }
+
+  private readonly Dictionary<Guid, CheckoutAttempt> _attempts = new();
+
+  public Task<CheckoutAttemptResult> BeginCheckoutAttemptAsync(
+    Guid userId, string fingerprint, IReadOnlyList<CheckoutAttemptItem> items, Guid candidateCheckoutId)
+  {
+    lock (_gate)
+    {
+      if (_attempts.TryGetValue(userId, out var existing) && existing.State == CheckoutAttemptState.InFlight)
+        return Task.FromResult(new CheckoutAttemptResult(
+          existing.Fingerprint == fingerprint ? CheckoutAttemptOutcome.Reused : CheckoutAttemptOutcome.Blocked,
+          existing.CheckoutId));
+
+      _attempts[userId] = new CheckoutAttempt(candidateCheckoutId, fingerprint, CheckoutAttemptState.InFlight, items);
+      return Task.FromResult(new CheckoutAttemptResult(CheckoutAttemptOutcome.Created, candidateCheckoutId));
+    }
+  }
+
+  public Task<CheckoutAttempt?> GetCheckoutAttemptAsync(Guid userId)
+  {
+    lock (_gate) return Task.FromResult(_attempts.GetValueOrDefault(userId));
+  }
+
+  public Task<bool> ResolveCheckoutAttemptAsync(Guid userId, Guid checkoutId)
+  {
+    lock (_gate)
+    {
+      if (!_attempts.TryGetValue(userId, out var a) || a.State != CheckoutAttemptState.InFlight || a.CheckoutId != checkoutId)
+        return Task.FromResult(false);
+      _attempts[userId] = a with { State = CheckoutAttemptState.Resolved };
+      return Task.FromResult(true);
+    }
   }
 }

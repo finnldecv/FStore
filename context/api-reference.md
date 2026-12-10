@@ -1,0 +1,58 @@
+# API Reference
+
+Every endpoint through the gateway (`http://localhost:5000` in dev). The gateway strips the service prefix, so `GET /catalog/api/products` reaches Catalog's `GET /api/products`. Errors are `application/problem+json` (with `traceId`, and an `error` field the frontend reads). Services also enforce auth themselves; the gateway policy is the first check. Orders are created only by the checkout saga: there is no `POST /api/orders`.
+
+Policies: **anonymous**, **Authenticated** (any valid token), **AdminOnly** (`role` claim `Admin`). The user id always comes from the token (`sub`), never from a body or route.
+
+## Identity (`/identity/api/auth`, anonymous, rate limited)
+
+| Method and path | Body | Response |
+| --- | --- | --- |
+| `POST /register` | `{email, password, firstName, lastName}` | `200 {userId}`; `400` on invalid data. No role field: nobody self-registers as Admin. |
+| `POST /login` | `{email, password}` | `200 {accessToken, expiresAt, user}` and sets the httpOnly refresh cookie; `401` for any bad login (one generic message). |
+| `POST /refresh` | none (cookie) | `200` same body as login, rotated cookie; `401` when the cookie is missing, expired, revoked or reused. |
+| `POST /logout` | none (cookie) | `204`, cookie deleted, token family revoked. |
+
+## Catalog (`/catalog/api`)
+
+| Method and path | Policy | Notes |
+| --- | --- | --- |
+| `GET /products?search&categoryId&minPrice&maxPrice&pageNumber=1&pageSize=12` | anonymous | Paged. Product has `id, name, description, price, stockQuantity, categoryId, imageUrl?`. |
+| `GET /products/{id}` | anonymous | `404` if unknown. |
+| `POST /products` | AdminOnly | `imageUrl` optional, absolute http(s); host must be in `ProductImages:AllowedOrigins` when that is set. `201`, `400` on validation. |
+| `PUT /products/{id}` | AdminOnly | Same rules. Publishes `ProductPriceChangedEvent` when the price changes. |
+| `DELETE /products/{id}` | AdminOnly | Publishes `ProductDeletedEvent`. |
+| `GET /categories`, `GET /categories/{id}` | anonymous | |
+| `POST /categories`, `PUT /categories/{id}`, `DELETE /categories/{id}` | AdminOnly | |
+
+## Basket (`/basket/api/basket`, Authenticated, always the caller's own)
+
+| Method and path | Body | Response |
+| --- | --- | --- |
+| `GET /` | | `200 {userId, items[]}` or `404` when empty. |
+| `PUT /items` | `{productId, quantity}` (absolute; `0` removes the line) | `200` basket. Name, price and stock come from Catalog. `400` above stock. |
+| `DELETE /` | | `204` or `404`. |
+| `POST /checkout` | `{shippingAddress, notes?}` | `200` and an order is started. `400` empty basket, out-of-stock or removed line. `409` the cart changed while the previous checkout is still unconfirmed. `503` Catalog down, or the broker did not accept the event within `BasketCheckout:PublishTimeoutSeconds` (retry the same checkout). |
+
+## Order (`/order/api/orders`, Authenticated)
+
+| Method and path | Body | Response |
+| --- | --- | --- |
+| `GET /mine` | | The caller's orders. |
+| `GET /{id}` | | `200`, or `404` for someone else's order (an Admin may read any). |
+| `DELETE /{id}` | `{reason}` | `204`, or `404` for someone else's order. Allowed until `Shipped`; a paid order is cancelled without a refund. |
+
+Statuses: `Pending`, `StockReserved`, `Paid`, `Confirmed` (legacy, treated as paid), `Shipped`, `Delivered`, `Cancelled`.
+
+## Events (RabbitMQ, queue names `<service>-<event>`)
+
+| Event | Published by | Consumed by |
+| --- | --- | --- |
+| `BasketCheckoutEvent` (has `CheckoutId`) | Basket | Order (creates one order per `CheckoutId`) |
+| `OrderCreatedEvent` | Order | Catalog (reserves stock), Basket (confirms the user's in-flight checkout) |
+| `StockReservedEvent` | Catalog | Order (`StockReserved`, then publishes `OrderConfirmedEvent`) |
+| `StockReservationFailedEvent` | Catalog | Order (cancels) |
+| `OrderConfirmedEvent` | Order | Payment (charges) |
+| `PaymentProcessedEvent` | Payment | Order (`Paid` or cancel) |
+| `OrderCancelledEvent` (with items) | Order | Catalog (releases stock), Basket (restores the cart) |
+| `ProductPriceChangedEvent`, `ProductDeletedEvent` | Catalog | Basket (drops the cached product) |

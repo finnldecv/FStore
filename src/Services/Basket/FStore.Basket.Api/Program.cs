@@ -24,6 +24,7 @@ builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddFStoreJwtAuth(builder.Configuration);
 
 builder.Services.AddApplication();
+builder.Services.AddBasketCheckoutOptions(builder.Configuration);
 
 builder.Services.AddInfrastructure(builder.Configuration);
 

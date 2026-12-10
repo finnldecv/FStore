@@ -136,6 +136,7 @@ Every variable is documented in [`.env.example`](.env.example). Compose stops if
 | `RATE_LIMIT_AUTH_PER_MINUTE` | no | Login and register, per client IP (default `10`). |
 | `RATE_LIMIT_REFRESH_PER_MINUTE` | no | Refresh, per client IP (default `30`). |
 | `RATE_LIMIT_GLOBAL_PER_MINUTE` | no | Everything else, per client IP (default `300`). |
+| `CORS_ALLOWED_ORIGINS` | prod | Web origin(s) allowed to call the API, comma separated, no path (`https://app.example.com`). The gateway refuses to start in Production without it; the dev compose defaults to the localhost origins. The web and API origins must be same-site, or the refresh cookie is never sent. |
 | `TRUSTED_PROXY_NETWORK` | no | CIDR of the reverse proxy in front of the gateway (for example `172.16.0.0/12`), so `X-Forwarded-For` is trusted and each client gets its own rate-limit bucket. Leave empty when clients connect directly. |
 | `PUBLIC_API_ORIGIN` | no locally, **yes in production** | Origin the browser uses to call the gateway (default `http://localhost:5000`). Served to the page at run time as `/config.js` and added to the CSP `connect-src`. |
 | `DATABASE_MIGRATE_ON_STARTUP` | no | Apply EF migrations when a service starts (default `true`). |
@@ -192,6 +193,7 @@ When a consumer still fails after 5 attempts (exponential back-off), MassTransit
 1. Open the RabbitMQ UI ([http://localhost:15672](http://localhost:15672); in production reach it through an SSH tunnel) and look for queues ending in `_error` with messages in **Ready**.
 2. In **Get messages** on the queue, read the headers. `MT-Fault-Message` and `MT-Fault-StackTrace` give the cause, `MT-Reason` and `MT-Host-*` say where it failed.
 3. Fix the cause (data, a service outage, a bug), then move the messages back: on the queue's **Move messages** tab choose the original queue (the name without `_error`) as the destination and run it. Consumers are idempotent, so a message that was partly processed is safe to replay.
+   The **Move messages** tab needs the shovel plugin: `rabbitmq-plugins enable rabbitmq_shovel rabbitmq_shovel_management` (checked against a real broker in spec 10).
 4. If a message can never succeed, purge it from the queue after noting what it was.
 
 ## 🧪 Testing

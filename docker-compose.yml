@@ -200,6 +200,7 @@ services:
       RateLimiting__RefreshPerMinute: "${RATE_LIMIT_REFRESH_PER_MINUTE:-30}"
       RateLimiting__GlobalPerMinute: "${RATE_LIMIT_GLOBAL_PER_MINUTE:-300}"
       ForwardedHeaders__KnownNetworks__0: "${TRUSTED_PROXY_NETWORK:-}"
+      Cors__AllowedOrigins: "${CORS_ALLOWED_ORIGINS:-http://localhost:5173,http://localhost}"
       ReverseProxy__Clusters__catalog-cluster__Destinations__catalog-api__Address: "http://catalog-api:8080/"
       ReverseProxy__Clusters__basket-cluster__Destinations__basket-api__Address: "http://basket-api:8080/"
       ReverseProxy__Clusters__order-cluster__Destinations__order-api__Address: "http://order-api:8080/"

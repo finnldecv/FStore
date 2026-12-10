@@ -96,22 +96,30 @@ builder.Services.AddRateLimiter(options =>
   });
 });
 
-builder.Services.AddCors(options =>
-{
-  options.AddPolicy("Frontend", policy =>
+// Development and Testing may run with an empty list (Development carries the localhost origins in appsettings).
+var corsMayBeEmpty = builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Testing");
+builder.Services
+  .AddOptions<CorsOptions>()
+  .Bind(builder.Configuration.GetSection(CorsOptions.SectionName))
+  .Validate(o => CorsOptions.Validate(o, corsMayBeEmpty) is null,
+    "Cors:AllowedOrigins is empty or has an invalid entry. Set CORS_ALLOWED_ORIGINS to absolute http(s) origins " +
+    "without a path or trailing slash, separated by commas (for example https://app.example.com).")
+  .ValidateOnStart();
+
+builder.Services.AddCors();
+builder.Services
+  .AddOptions<Microsoft.AspNetCore.Cors.Infrastructure.CorsOptions>()
+  .Configure<IOptions<FStore.ApiGateway.CorsOptions>>((cors, own) =>
   {
-    policy.WithOrigins(
-              "http://localhost:5173",
-              "http://localhost:80",
-              "http://localhost",
-              "https://fstore.com"
-          )
-          .AllowAnyHeader()
-          .AllowAnyMethod()
-          .AllowCredentials()
-          .WithExposedHeaders("Retry-After");
+    cors.AddPolicy("Frontend", policy =>
+    {
+      policy.WithOrigins(own.Value.Origins)
+            .AllowAnyHeader()
+            .AllowAnyMethod()
+            .AllowCredentials()
+            .WithExposedHeaders("Retry-After");
+    });
   });
-});
 
 // Liveness only: the gateway has no dependency of its own to probe.
 builder.Services.AddFStoreHealthChecks();

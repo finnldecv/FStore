@@ -23,18 +23,20 @@ public class OrdersControllerTests : IClassFixture<OrderApiFactory>, IAsyncLifet
   public Task InitializeAsync() => _factory.ResetDatabaseAsync();
   public Task DisposeAsync() => Task.CompletedTask;
 
-  private static object NewOrder(string item = "Laptop", decimal price = 1499.99m, int quantity = 1) => new
+  /// <summary>Orders only come from the saga, so tests seed them straight into the database.</summary>
+  private async Task<OrderDto> Create(HttpClient client, Guid userId)
   {
-    shippingAddress = "123 Main St",
-    notes = "Leave at door",
-    items = new[] { new { productId = Guid.NewGuid(), productName = item, unitPrice = price, quantity } }
-  };
-
-  private static async Task<OrderDto> Create(HttpClient client, object? body = null)
-  {
-    var response = await client.PostAsJsonAsync("/api/orders", body ?? NewOrder());
-    response.StatusCode.Should().Be(HttpStatusCode.Created);
-    return (await response.Content.ReadFromJsonAsync<OrderDto>())!;
+    using (var scope = _factory.Services.CreateScope())
+    {
+      var db = scope.ServiceProvider.GetRequiredService<OrderDbContext>();
+      var order = new OrderEntity { UserId = userId, ShippingAddress = "123 Main St" };
+      order.AddItem(Guid.NewGuid(), "Laptop", 1499.99m, 1);
+      db.Orders.Add(order);
+      await db.SaveChangesAsync();
+      var response = await client.GetAsync($"/api/orders/{order.Id}");
+      response.StatusCode.Should().Be(HttpStatusCode.OK);
+      return (await response.Content.ReadFromJsonAsync<OrderDto>())!;
+    }
   }
 
   private static HttpRequestMessage CancelRequest(Guid id) => new()
@@ -51,7 +53,6 @@ public class OrdersControllerTests : IClassFixture<OrderApiFactory>, IAsyncLifet
 
     (await client.GetAsync("/api/orders/mine")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     (await client.GetAsync($"/api/orders/{Guid.NewGuid()}")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
-    (await client.PostAsJsonAsync("/api/orders", NewOrder())).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     (await client.SendAsync(CancelRequest(Guid.NewGuid()))).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
   }
 
@@ -68,33 +69,48 @@ public class OrdersControllerTests : IClassFixture<OrderApiFactory>, IAsyncLifet
   }
 
   [Fact]
-  public async Task TheOrderIsCreatedForTheTokenUserNotForAnyBodyValue()
+  public async Task PostingAnOrderIsNotRoutableForACustomerOrAnAdmin()
+  {
+    var marker = $"price-hole-{Guid.NewGuid()}";
+    var body = new
+    {
+      shippingAddress = marker,
+      items = new[] { new { productId = Guid.NewGuid(), productName = "Laptop", unitPrice = 0.01m, quantity = 1 } }
+    };
+
+    foreach (var client in new[] { _factory.CreateClientFor(Guid.NewGuid()), _factory.CreateClientFor(Guid.NewGuid(), "Admin") })
+    {
+      var response = await client.PostAsJsonAsync("/api/orders", body);
+      response.StatusCode.Should().BeOneOf(HttpStatusCode.NotFound, HttpStatusCode.MethodNotAllowed);
+    }
+
+    using var scope = _factory.Services.CreateScope();
+    var db = scope.ServiceProvider.GetRequiredService<OrderDbContext>();
+    (await db.Orders.CountAsync(o => o.ShippingAddress == marker)).Should().Be(0);
+  }
+
+  [Fact]
+  public async Task AnOrderIsVisibleToItsTokenUser()
   {
     var userId = Guid.NewGuid();
     var client = _factory.CreateClientFor(userId);
-    var forged = new
-    {
-      userId = Guid.NewGuid(), // ignored: there is no such field any more
-      shippingAddress = "123 Main St",
-      items = new[] { new { productId = Guid.NewGuid(), productName = "Laptop", unitPrice = 10m, quantity = 1 } }
-    };
 
-    var created = await Create(client, forged);
+    var created = await Create(client, userId);
 
     created.UserId.Should().Be(userId);
-    var fetched = await (await client.GetAsync($"/api/orders/{created.Id}")).Content.ReadFromJsonAsync<OrderDto>();
-    fetched!.UserId.Should().Be(userId);
-    fetched.Status.Should().Be("Pending");
+    created.Status.Should().Be("Pending");
   }
 
   [Fact]
   public async Task GetMineReturnsOnlyTheCallersOrders()
   {
-    var alice = _factory.CreateClientFor(Guid.NewGuid());
-    var bob = _factory.CreateClientFor(Guid.NewGuid());
-    await Create(alice);
-    await Create(alice);
-    await Create(bob);
+    var aliceId = Guid.NewGuid();
+    var bobId = Guid.NewGuid();
+    var alice = _factory.CreateClientFor(aliceId);
+    var bob = _factory.CreateClientFor(bobId);
+    await Create(alice, aliceId);
+    await Create(alice, aliceId);
+    await Create(bob, bobId);
 
     var aliceOrders = await (await alice.GetAsync("/api/orders/mine")).Content.ReadFromJsonAsync<List<OrderDto>>();
     var bobOrders = await (await bob.GetAsync("/api/orders/mine")).Content.ReadFromJsonAsync<List<OrderDto>>();
@@ -106,9 +122,10 @@ public class OrdersControllerTests : IClassFixture<OrderApiFactory>, IAsyncLifet
   [Fact]
   public async Task AnotherUsersTokenGetsNotFoundForGetAndCancel()
   {
-    var owner = _factory.CreateClientFor(Guid.NewGuid());
+    var ownerId = Guid.NewGuid();
+    var owner = _factory.CreateClientFor(ownerId);
     var intruder = _factory.CreateClientFor(Guid.NewGuid());
-    var order = await Create(owner);
+    var order = await Create(owner, ownerId);
 
     (await intruder.GetAsync($"/api/orders/{order.Id}")).StatusCode.Should().Be(HttpStatusCode.NotFound);
     (await intruder.SendAsync(CancelRequest(order.Id))).StatusCode.Should().Be(HttpStatusCode.NotFound);
@@ -120,9 +137,10 @@ public class OrdersControllerTests : IClassFixture<OrderApiFactory>, IAsyncLifet
   [Fact]
   public async Task AdminCanGetAndCancelAnyOrder()
   {
-    var owner = _factory.CreateClientFor(Guid.NewGuid());
+    var ownerId = Guid.NewGuid();
+    var owner = _factory.CreateClientFor(ownerId);
     var admin = _factory.CreateClientFor(Guid.NewGuid(), "Admin");
-    var order = await Create(owner);
+    var order = await Create(owner, ownerId);
 
     (await admin.GetAsync($"/api/orders/{order.Id}")).StatusCode.Should().Be(HttpStatusCode.OK);
     (await admin.SendAsync(CancelRequest(order.Id))).StatusCode.Should().Be(HttpStatusCode.NoContent);
@@ -131,8 +149,9 @@ public class OrdersControllerTests : IClassFixture<OrderApiFactory>, IAsyncLifet
   [Fact]
   public async Task OwnerCanCancelTheirOrder()
   {
-    var client = _factory.CreateClientFor(Guid.NewGuid());
-    var created = await Create(client);
+    var userId = Guid.NewGuid();
+    var client = _factory.CreateClientFor(userId);
+    var created = await Create(client, userId);
 
     var cancelResponse = await client.SendAsync(CancelRequest(created.Id));
 
@@ -149,17 +168,6 @@ public class OrdersControllerTests : IClassFixture<OrderApiFactory>, IAsyncLifet
     var response = await client.GetAsync($"/api/orders/{Guid.NewGuid()}");
 
     response.StatusCode.Should().Be(HttpStatusCode.NotFound);
-  }
-
-  [Fact]
-  public async Task Create_WithEmptyItems_ReturnsBadRequest()
-  {
-    var client = _factory.CreateClientFor(Guid.NewGuid());
-
-    var response = await client.PostAsJsonAsync("/api/orders",
-      new { shippingAddress = "Address", items = Array.Empty<object>() });
-
-    response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
   }
 
   [Fact]
