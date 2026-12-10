@@ -1,0 +1,21 @@
+# Sourced (not executed) by the nginx image's entrypoint before the template step, so the variable it sets is
+# substituted into the Content-Security-Policy. Works in POSIX sh.
+#
+# IMAGE_ORIGINS: origins product images may load from, separated by spaces or commas.
+# Unset or empty keeps "https:" (any https host). Entries that are not plain http(s) origins stop the container,
+# so a typo cannot silently widen or break the policy.
+_origins=$(printf '%s' "${IMAGE_ORIGINS:-}" | tr ',' ' ')
+IMG_SRC_EXTRA=""
+for _o in $_origins; do
+  case "$_o" in
+    http://*|https://*) ;;
+    *) echo "IMAGE_ORIGINS: '$_o' must start with http:// or https://" >&2; return 1 2>/dev/null || exit 1 ;;
+  esac
+  case "$_o" in
+    *[!A-Za-z0-9:/._-]*|*://*/*) echo "IMAGE_ORIGINS: '$_o' must be an origin (scheme://host[:port], no path)" >&2; return 1 2>/dev/null || exit 1 ;;
+  esac
+  IMG_SRC_EXTRA="${IMG_SRC_EXTRA:+$IMG_SRC_EXTRA }$_o"
+done
+[ -n "$IMG_SRC_EXTRA" ] || IMG_SRC_EXTRA="https:"
+export IMG_SRC_EXTRA
+unset _origins _o

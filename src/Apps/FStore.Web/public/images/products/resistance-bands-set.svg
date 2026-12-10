@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="800" height="600" role="img" aria-label="resistance bands set">
+<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FBD5C0"/><stop offset="1" stop-color="#D9485B"/></linearGradient></defs>
+<rect width="800" height="600" fill="url(#g)"/>
+<ellipse cx="400" cy="500" rx="240" ry="22" fill="rgba(0,0,0,0.12)"/>
+<g fill="none" stroke-width="22" stroke-linecap="round"><path d="M200 250 C300 130 500 130 600 250" stroke="#2A2623"/><path d="M220 320 C310 220 490 220 580 320" stroke="#FFFFFF"/><path d="M240 390 C320 310 480 310 560 390" stroke="#2A2623"/></g><circle cx="200" cy="250" r="22" fill="#FFFFFF"/><circle cx="600" cy="250" r="22" fill="#FFFFFF"/>
+</svg>

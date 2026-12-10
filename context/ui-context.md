@@ -7,7 +7,9 @@ Warm off-white page (`--bg-base`), white raised panels for forms and tables, **b
 the accent only (cart count, destructive actions, errors, future sale badges). No dark mode.
 All tokens live in `src/styles/tokens.css` and are mapped onto Bootstrap's CSS variables in `styles/theme.css`
 (also `buttons.css`, `forms.css`, `badges.css`, `components.css`). Components use tokens and Bootstrap
-utilities, never raw hex (`git grep -nE "#[0-9A-Fa-f]{6}"` outside `tokens.css` and tests finds only the unused starter SVGs).
+utilities, never raw hex (`git grep -nE "#[0-9A-Fa-f]{6}"` outside `tokens.css` and tests finds only the unused starter SVGs and the generated product images). **The one exception:** `public/images/products/*.svg` use literal colours, because an image cannot read CSS tokens. They are generated artwork (`scripts/generate-product-images.mjs`, run by hand, output committed; no scripts or external references; no licence to track).
+
+Demo catalogue (spec 09, `SEED_DEMO_DATA=true`): 20 products whose images come from `{SEED_IMAGE_BASE_URL}/<slug>.svg`. Examples of each state: Foam Roller has no image (placeholder icon), Studio Sandal is out of stock, Leather Belt has 3 left, Pro Squat Rack costs $10,500 (the mock payment declines it). CSP `img-src` is `'self' data:` plus `IMAGE_ORIGINS` (`https:` when unset); `data:` stays for the placeholder icon.
 
 ## Colors
 

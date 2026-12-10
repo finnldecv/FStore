@@ -139,6 +139,9 @@ Every variable is documented in [`.env.example`](.env.example). Compose stops if
 | `TRUSTED_PROXY_NETWORK` | no | CIDR of the reverse proxy in front of the gateway (for example `172.16.0.0/12`), so `X-Forwarded-For` is trusted and each client gets its own rate-limit bucket. Leave empty when clients connect directly. |
 | `PUBLIC_API_ORIGIN` | no locally, **yes in production** | Origin the browser uses to call the gateway (default `http://localhost:5000`). Served to the page at run time as `/config.js` and added to the CSP `connect-src`. |
 | `DATABASE_MIGRATE_ON_STARTUP` | no | Apply EF migrations when a service starts (default `true`). |
+| `SEED_DEMO_DATA` | no | `true` fills an **empty** catalogue with 4 categories and 20 demo products with images at start-up (dev compose only; Catalog refuses to start with it in Production and never touches an existing catalogue). |
+| `SEED_IMAGE_BASE_URL` | no | Where the seeded images are served from (default `http://localhost:5173/images/products`). |
+| `IMAGE_ORIGINS` | no, **set it in production** | Hosts product images may come from, as origins separated by spaces or commas (for example `https://images.example.com`). Catalog rejects other hosts when a product is saved, and the web CSP `img-src` allows only these. Empty means any host (`https:`). With the demo seed add the web origin (`http://localhost:5173`). |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | no | OTLP trace endpoint. Empty exports nothing. For the optional Seq container: `http://seq:5341/ingest/otlp`. |
 | `OTEL_EXPORTER_OTLP_PROTOCOL` | no | `http/protobuf` for Seq. |
 | `GHCR_OWNER` | production only | Lower-case GitHub owner of the `ghcr.io/<owner>/fstore-*` images. |
@@ -154,6 +157,10 @@ Running a service outside Docker? Use `dotnet user-secrets` instead (examples in
 *   **RabbitMQ Management:** [http://localhost:15672](http://localhost:15672) (the `RABBITMQ_USER` / `RABBITMQ_PASS` you set in `.env`)
 *   **Health:** every API answers `/health/live` and `/health/ready` on its own port (for example `http://localhost:5003/health/ready`). Compose waits for healthy dependencies before starting the gateway.
 *   **Traces (optional):** `docker compose --profile observability up -d`, set `OTEL_EXPORTER_OTLP_ENDPOINT=http://seq:5341/ingest/otlp` in `.env`, then open [http://localhost:8081](http://localhost:8081) (Seq).
+
+### Demo data
+
+A fresh stack has no products. Set `SEED_DEMO_DATA=true` in `.env` before `docker compose up -d --build` to get 4 categories and 20 products with images, including one out of stock, one low on stock, one with no image and one above $10,000 (the mock payment declines it, so you can watch the compensation). The seed runs once, only on an empty catalogue, and publishes no events. The images are generated SVGs in `src/Apps/FStore.Web/public/images/products` (`node scripts/generate-product-images.mjs` rebuilds them).
 
 ### Admin Account
 

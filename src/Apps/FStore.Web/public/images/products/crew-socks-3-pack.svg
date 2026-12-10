@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="800" height="600" role="img" aria-label="crew socks 3 pack">
+<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFE0C2"/><stop offset="1" stop-color="#E8873A"/></linearGradient></defs>
+<rect width="800" height="600" fill="url(#g)"/>
+<ellipse cx="400" cy="500" rx="240" ry="22" fill="rgba(0,0,0,0.12)"/>
+<path d="M210 160 H290 V330 L350 400 C370 430 340 470 300 465 L230 450 C190 440 180 400 200 370 Z" fill="#2A2623"/><path d="M360 160 H440 V330 L500 400 C520 430 490 470 450 465 L380 450 C340 440 330 400 350 370 Z" fill="#FFFFFF" stroke="#2A2623" stroke-width="8"/><path d="M510 160 H590 V330 L650 400 C670 430 640 470 600 465 L530 450 C490 440 480 400 500 370 Z" fill="#2A2623"/><path d="M210 190 H290 M510 190 H590" stroke="#FFFFFF" stroke-width="12"/>
+</svg>

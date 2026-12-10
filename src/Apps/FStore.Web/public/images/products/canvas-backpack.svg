@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="800" height="600" role="img" aria-label="canvas backpack">
+<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFE0C2"/><stop offset="1" stop-color="#E8873A"/></linearGradient></defs>
+<rect width="800" height="600" fill="url(#g)"/>
+<ellipse cx="400" cy="500" rx="240" ry="22" fill="rgba(0,0,0,0.12)"/>
+<path d="M290 200 C290 140 510 140 510 200 V450 C510 470 495 480 475 480 H325 C305 480 290 470 290 450 Z" fill="#2A2623"/><path d="M290 200 H510 V260 H290 Z" fill="rgba(255,255,255,0.55)"/><rect x="340" y="320" width="120" height="90" rx="14" fill="#FFFFFF"/><path d="M360 345 H440" stroke="#2A2623" stroke-width="10" stroke-linecap="round"/>
+</svg>

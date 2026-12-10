@@ -74,6 +74,8 @@ services:
       Database__MigrateOnStartup: "${DATABASE_MIGRATE_ON_STARTUP:-true}"
       <<: *observability-env
       ASPNETCORE_ENVIRONMENT: Production
+      # Hosts product images may come from (also the web CSP). Empty means any host. The demo seed is deliberately not passed here.
+      ProductImages__AllowedOrigins: "${IMAGE_ORIGINS:-}"
       ConnectionStrings__CatalogDb: "Server=catalogdb,1433;Database=FStore_Catalog;User Id=sa;Password=${SQL_SA_PASSWORD};TrustServerCertificate=True;"
       ConnectionStrings__RabbitMq: "amqp://${RABBITMQ_USER}:${RABBITMQ_PASS}@rabbitmq:5672"
       Jwt__SigningKeyBase64: "${JWT_SECRET_KEY:?JWT_SECRET_KEY is required (base64, at least 32 bytes)}"
@@ -218,6 +220,8 @@ services:
       # The one place the API URL is set. nginx serves it to the page as /config.js and puts it in the CSP connect-src,
       # so the same image works on any domain.
       API_ORIGIN: "${PUBLIC_API_ORIGIN:?PUBLIC_API_ORIGIN is required (origin the browser calls the API on, e.g. https://api.example.com)}"
+      # Origins product images may load from (CSP img-src). Empty keeps https: (any https host). Set it, matching Catalog.
+      IMAGE_ORIGINS: "${IMAGE_ORIGINS:-}"
     healthcheck:
       test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1/ || exit 1"]
       interval: 10s

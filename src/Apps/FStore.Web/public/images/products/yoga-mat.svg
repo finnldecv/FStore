@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="800" height="600" role="img" aria-label="yoga mat">
+<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FBD5C0"/><stop offset="1" stop-color="#D9485B"/></linearGradient></defs>
+<rect width="800" height="600" fill="url(#g)"/>
+<ellipse cx="400" cy="500" rx="240" ry="22" fill="rgba(0,0,0,0.12)"/>
+<rect x="200" y="200" width="400" height="220" rx="16" fill="#2A2623" transform="rotate(-8 400 310)"/><circle cx="580" cy="400" r="70" fill="#FFFFFF" stroke="#2A2623" stroke-width="16"/><circle cx="580" cy="400" r="30" fill="#2A2623"/>
+</svg>

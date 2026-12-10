@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="800" height="600" role="img" aria-label="everyday slip on">
+<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFE7B0"/><stop offset="1" stop-color="#F59E0B"/></linearGradient></defs>
+<rect width="800" height="600" fill="url(#g)"/>
+<ellipse cx="400" cy="500" rx="240" ry="22" fill="rgba(0,0,0,0.12)"/>
+<path d="M190 395 C190 350 230 320 280 322 L360 330 C420 300 500 300 560 335 L630 355 C650 360 650 395 625 400 L205 408 Z" fill="#2A2623"/><path d="M360 330 C400 345 460 345 500 325" stroke="#FFFFFF" stroke-width="12" fill="none" stroke-linecap="round"/><path d="M195 408 H630 V428 H195 Z" fill="#FFFFFF"/>
+</svg>

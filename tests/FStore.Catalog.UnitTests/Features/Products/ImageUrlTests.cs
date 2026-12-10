@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using FStore.Catalog.Application.Features.Products.Commands;
 using FStore.Catalog.Application.Features.Products.Commands.CreateProduct;
 using FStore.Catalog.Application.Features.Products.Commands.UpdateProduct;
 using FStore.Catalog.Domain.Entities;
@@ -6,12 +7,58 @@ using FStore.Catalog.Domain.ValueObjects;
 using FStore.Catalog.UnitTests.TestHelpers;
 using FStore.EventBus;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using NSubstitute;
 
 namespace FStore.Catalog.UnitTests.Features.Products;
 
 public class ImageUrlTests
 {
+  private static readonly IOptions<ProductImageOptions> NoLimit = Options.Create(new ProductImageOptions());
+
+  private static IOptions<ProductImageOptions> Limited(string origins) =>
+    Options.Create(new ProductImageOptions { AllowedOrigins = origins });
+
+  [Fact]
+  public void EmptyListAllowsAnyHost()
+  {
+    new CreateProductValidator(NoLimit)
+      .Validate(new CreateProductCommand("N", "D", 1m, 1, Guid.NewGuid(), "https://anywhere.test/a.png"))
+      .IsValid.Should().BeTrue();
+  }
+
+  [Theory]
+  [InlineData("https://images.example.com/a.png", true)]
+  [InlineData("https://IMAGES.example.com/x/y.svg", true)]
+  [InlineData("https://other.example.com/a.png", false)]
+  [InlineData("http://images.example.com/a.png", false)]
+  [InlineData("https://images.example.com:8443/a.png", false)]
+  [InlineData("javascript:alert(1)", false)]
+  [InlineData("/images/a.png", false)]
+  public void ListLimitsHostOnBothValidators(string url, bool valid)
+  {
+    var options = Limited("https://images.example.com, http://localhost:5173");
+    new CreateProductValidator(options)
+      .Validate(new CreateProductCommand("N", "D", 1m, 1, Guid.NewGuid(), url)).IsValid.Should().Be(valid);
+    new UpdateProductValidator(options)
+      .Validate(new UpdateProductCommand(Guid.NewGuid(), "N", "D", 1m, 1, Guid.NewGuid(), url)).IsValid.Should().Be(valid);
+  }
+
+  [Fact]
+  public void DisallowedHostMessageNamesTheRule()
+  {
+    var result = new CreateProductValidator(Limited("https://images.example.com"))
+      .Validate(new CreateProductCommand("N", "D", 1m, 1, Guid.NewGuid(), "https://evil.test/a.png"));
+    result.Errors.Should().ContainSingle().Which.ErrorMessage.Should().Be("Image URL host is not allowed.");
+  }
+
+  [Fact]
+  public void EmptyImageStaysValidWithAList()
+  {
+    new CreateProductValidator(Limited("https://images.example.com"))
+      .Validate(new CreateProductCommand("N", "D", 1m, 1, Guid.NewGuid(), null)).IsValid.Should().BeTrue();
+  }
+
   [Theory]
   [InlineData(null)]
   [InlineData("")]
@@ -20,7 +67,7 @@ public class ImageUrlTests
   public void CreateValidatorAcceptsEmptyOrHttpUrl(string? url)
   {
     var cmd = new CreateProductCommand("N", "D", 1m, 1, Guid.NewGuid(), url);
-    new CreateProductValidator().Validate(cmd).IsValid.Should().BeTrue();
+    new CreateProductValidator(NoLimit).Validate(cmd).IsValid.Should().BeTrue();
   }
 
   [Theory]
@@ -31,23 +78,23 @@ public class ImageUrlTests
   public void CreateValidatorRejectsBadScheme(string url)
   {
     var cmd = new CreateProductCommand("N", "D", 1m, 1, Guid.NewGuid(), url);
-    new CreateProductValidator().Validate(cmd).IsValid.Should().BeFalse();
+    new CreateProductValidator(NoLimit).Validate(cmd).IsValid.Should().BeFalse();
   }
 
   [Fact]
   public void ValidatorsRejectTooLongUrl()
   {
     var url = "https://example.com/" + new string('a', 2048);
-    new CreateProductValidator().Validate(new CreateProductCommand("N", "D", 1m, 1, Guid.NewGuid(), url))
+    new CreateProductValidator(NoLimit).Validate(new CreateProductCommand("N", "D", 1m, 1, Guid.NewGuid(), url))
       .IsValid.Should().BeFalse();
-    new UpdateProductValidator().Validate(new UpdateProductCommand(Guid.NewGuid(), "N", "D", 1m, 1, Guid.NewGuid(), url))
+    new UpdateProductValidator(NoLimit).Validate(new UpdateProductCommand(Guid.NewGuid(), "N", "D", 1m, 1, Guid.NewGuid(), url))
       .IsValid.Should().BeFalse();
   }
 
   [Fact]
   public void UpdateValidatorRejectsJavascriptUrl()
   {
-    new UpdateProductValidator()
+    new UpdateProductValidator(NoLimit)
       .Validate(new UpdateProductCommand(Guid.NewGuid(), "N", "D", 1m, 1, Guid.NewGuid(), "javascript:alert(1)"))
       .IsValid.Should().BeFalse();
   }

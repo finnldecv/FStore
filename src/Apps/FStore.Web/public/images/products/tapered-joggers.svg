@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="800" height="600" role="img" aria-label="tapered joggers">
+<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFD3CC"/><stop offset="1" stop-color="#F0614F"/></linearGradient></defs>
+<rect width="800" height="600" fill="url(#g)"/>
+<ellipse cx="400" cy="500" rx="240" ry="22" fill="rgba(0,0,0,0.12)"/>
+<path d="M290 130 H510 L540 260 L520 470 H440 L400 270 L360 470 H280 L260 260 Z" fill="#2A2623"/><path d="M290 130 H510 V165 H290 Z" fill="#FFFFFF"/><path d="M400 165 V270" stroke="#FFFFFF" stroke-width="8"/>
+</svg>

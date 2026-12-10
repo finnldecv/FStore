@@ -73,6 +73,11 @@ services:
       Database__MigrateOnStartup: "${DATABASE_MIGRATE_ON_STARTUP:-true}"
       <<: *observability-env
       ASPNETCORE_ENVIRONMENT: Development
+      # Demo catalogue: opt in with SEED_DEMO_DATA=true. Runs only on an empty catalogue, never in Production.
+      Seed__DemoData__Enabled: "${SEED_DEMO_DATA:-false}"
+      Seed__DemoData__ImageBaseUrl: "${SEED_IMAGE_BASE_URL:-http://localhost:5173/images/products}"
+      # Hosts product images may come from (also the web CSP). Empty means any host.
+      ProductImages__AllowedOrigins: "${IMAGE_ORIGINS:-}"
       ConnectionStrings__CatalogDb: "Server=catalogdb,1433;Database=FStore_Catalog;User Id=sa;Password=${SQL_SA_PASSWORD};TrustServerCertificate=True;"
       ConnectionStrings__RabbitMq: "amqp://${RABBITMQ_USER}:${RABBITMQ_PASS}@rabbitmq:5672"
       Jwt__SigningKeyBase64: "${JWT_SECRET_KEY:?JWT_SECRET_KEY is required (base64, at least 32 bytes)}"
@@ -234,6 +239,8 @@ services:
     environment:
       # Origin the browser calls the API on. Goes into the CSP connect-src.
       API_ORIGIN: "${PUBLIC_API_ORIGIN:-http://localhost:5000}"
+      # Origins product images may load from (CSP img-src). Empty keeps https:.
+      IMAGE_ORIGINS: "${IMAGE_ORIGINS:-}"
     ports:
       - "5173:80"
     depends_on:

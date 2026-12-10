@@ -138,6 +138,29 @@ Spec: `context/feature-specs/08-ui-polish.md` (from the user's design-system boa
 - **Not in this phase**: sale/NEW/rating badges, colour/size selectors, wishlist, image upload, dark mode.
 - **Docs**: update `ui-context.md`, `architecture.md` and `progress-tracker.md`.
 
+## Phase 6: Seed data, media and launch hardening
+One feature unit at a time, each with its own spec in `context/feature-specs/` (09 onwards). Backend, gateway, frontend and EF migrations stay in separate units.
+- **Seed data and images** (spec 09):
+  - a dev/demo seed in Catalog: categories and about 20 products, only outside Production and never overwriting existing data;
+  - product images: keep the admin-pasted `ImageUrl` for now, or add upload to object storage (MinIO/R2) with an admin upload endpoint (decide in the spec);
+  - narrow the CSP `img-src` from `https:` to an allow-list of image hosts.
+- **Order pricing hole:** `POST /api/orders` still takes `unitPrice` from the client. Restrict it to `AdminOnly`, remove it, or price the items from Catalog.
+- **Configurable CORS:** replace the hard-coded gateway origins (`localhost`, `https://fstore.com`) with a config list, so the production domain needs no code change. Settle the production domain, API base URL and the same-site cookie rule.
+- **Basket failure mode:** Basket has no outbox, so with RabbitMQ down checkout returns 504 but an order can still appear later. Fail faster or report it differently.
+- **Refresh token cleanup:** a scheduled job that deletes expired and revoked `RefreshTokens`.
+- **Manual steps for the user:** rotate the JWT key, the SQL `sa` password and the admin password (see `progress-tracker.md` → Session Notes), and decide whether to purge old secrets from git history.
+- **Deferred checks:** the browser pass at 360/768/1440px, the Docker UI checkout, and the `_error` queue runbook against a real broker.
+- **Docs:** update `project-overview.md` (product images are no longer out of scope), `deployment.md` (new: VPS, domain, TLS, backups, rollback), `api-reference.md` (new: endpoints, roles, events) and a `backlog.md` that collects the open questions.
+
+## Phase 7: Storefront and admin features
+Ordered by value; each is its own spec and unit.
+1. **Admin order management:** list, ship and deliver endpoints (Order service, `AdminOnly`) plus an admin orders page. Orders can't leave `Paid` today because `MarkAsShipped` is domain-only. Expose `OrderDto.CancellationReason` here.
+2. **Product detail:** an image gallery and a low-stock indicator.
+3. **Catalog browsing:** sorting (price, newest, name) and an optional sale price (uses the existing `--state-sale` token). New and rating badges need Catalog data first.
+4. **Site polish:** a 404 page, a clearer empty-cart state, and page titles and meta tags for SEO.
+5. **Order emails:** a confirmation email driven by the existing saga events, behind an `IEmailSender` interface.
+6. **Real payment provider:** swap in behind `IPaymentGateway`. Still out of scope until the user decides.
+
 ## Critical files
 `src/Gateways/FStore.ApiGateway/{Program.cs,appsettings.json}`, `docker-compose.yml`, `.env.example`,
 `src/BuildingBlocks/FStore.Common/**`, `src/BuildingBlocks/FStore.EventBus/**`,
@@ -152,4 +175,6 @@ Spec: `context/feature-specs/08-ui-polish.md` (from the user's design-system boa
 - **Phase 2 — security:** confirm a tampered price is ignored; another user's token gets 403/404 on your order or basket; and the refresh cookie survives a page reload. Run `git grep` to check for secrets in the working tree.
 - **Phase 3 — reliability:** verify `/health/live` and `/health/ready` on every service and confirm containers report healthy with `docker compose ps`. Check the RabbitMQ UI (15672) for messages left in `_error` queues.
 - **Phase 5 — UI upgrade:** `dotnet build`/`dotnet test` and the frontend lint, test and build pass. A product created with an image URL shows its picture, a broken URL shows the placeholder, and a full checkout through the restyled UI still reaches `Paid`. Pages are checked at 360, 768 and 1440px, and the colour grep in spec 08 finds no hard-coded hex.
+- **Phase 6 — launch hardening:** a fresh stack shows seeded products with images; a client-supplied price on `POST /api/orders` is rejected or ignored; the gateway accepts a configured production origin and rejects others; no expired refresh tokens remain after the cleanup job runs; `git grep` still finds no secrets.
+- **Phase 7 — features:** an admin can move a `Paid` order to `Shipped` and `Delivered` and the customer sees the new status; sorting changes the product order; unknown routes show the 404 page; each feature ships with unit tests and the frontend lint, test and build pass.
 - **Phase 4 — delivery:** verify the CI workflow runs the build, test, lint, and frontend build checks, and that the production compose configuration uses the published images and intended API URL.

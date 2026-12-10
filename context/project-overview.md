@@ -35,16 +35,17 @@ The production-readiness roadmap is in `docs/project-plan.md`.
 
 ### Storefront (customer)
 
-- Product list with search, category filter, price range and pagination.
-- Product detail page and add-to-cart.
+- Product list with search, category filter pills, price range and pagination.
+- Product detail page and add-to-cart. Products show an image from an optional image URL, with a placeholder when it is missing or fails to load.
 - Cart: change quantities, remove items, clear the cart.
 - Checkout, a success page, order history, order detail, and cancelling an order the customer owns.
 - Register, log in, log out, and a silent session refresh.
 
 ### Administration
 
-- Product create, edit and delete (Admin role only).
+- Product create, edit and delete (Admin role only), including the product image URL with a live preview.
 - Category management (Catalog API).
+- Opt-in demo seed (Phase 6): categories and about 20 products with placeholder images for a fresh dev stack. It never runs in Production.
 - Admin pages guarded in the UI, with authorisation enforced on the server.
 
 ### Platform
@@ -57,11 +58,14 @@ The production-readiness roadmap is in `docs/project-plan.md`.
 
 ### In Scope
 
-- The four phases in `docs/project-plan.md`:
+- The phases in `docs/project-plan.md`:
   1. checkout working end to end;
   2. security;
   3. reliability and shared code;
-  4. CI, tests, frontend and docs.
+  4. CI, tests, frontend and docs;
+  5. UI upgrade (design system, Catalog product image URL);
+  6. seed data, media and launch hardening (demo seed, image host allow-list, no client-priced orders, configurable CORS, retry-safe checkout, refresh-token cleanup, deployment and API docs);
+  7. storefront and admin features (admin order management, product gallery and low-stock indicator, sorting and sale price, 404 page and SEO tags, order emails). A real payment provider stays out of scope until you decide.
 - Catalog owns stock reservation. There is no separate Inventory service.
 - A mock payment provider behind `IPaymentGateway`, designed so a real provider can be swapped in later.
 - Docker Compose deployment, a dev compose file and a production compose file.
@@ -72,7 +76,7 @@ The production-readiness roadmap is in `docs/project-plan.md`.
 - A separate Inventory service, an orchestrated saga or a state-machine service.
 - Kubernetes or a cloud-managed deployment.
 - Shipping and fulfilment workflows beyond the `Shipped` and `Delivered` status transitions in the domain.
-- Product images and media storage, reviews, wishlists, coupons and multi-currency pricing.
+- Image upload and media storage (products use a pasted image URL; upload needs its own spec), multiple images per product beyond the Phase 7 gallery, reviews, wishlists, coupons and multi-currency pricing.
 - Rewriting git history to purge leaked secrets (optional manual step for the user).
 
 ## Success Criteria
@@ -85,3 +89,6 @@ The production-readiness roadmap is in `docs/project-plan.md`.
 6. The session survives a page reload through the refresh cookie, and no token sits in `localStorage`.
 7. `dotnet test FStore.slnx` and the frontend lint, test and build steps all pass in CI. RabbitMQ has no messages in `_error` queues after the end-to-end run.
 8. `git grep` finds no secrets in the working tree.
+9. A fresh stack with the demo seed switched on shows about 20 products with images, and `POST /api/orders` with a client price creates nothing (Phase 6).
+10. A retried checkout of the same cart never creates a second order, and the gateway's allowed origins come from configuration (Phase 6).
+11. An admin can move a `Paid` order to `Shipped` and `Delivered`, and the customer sees the new status (Phase 7).

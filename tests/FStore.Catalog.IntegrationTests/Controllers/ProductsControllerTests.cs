@@ -9,6 +9,9 @@ using FStore.Catalog.Application.Features.Products.Commands.UpdateProduct;
 using FStore.Catalog.Application.Features.Products.DTOs;
 using FStore.Catalog.IntegrationTests.Fixtures;
 using FStore.Common.Models;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.Configuration;
 
 namespace FStore.Catalog.IntegrationTests.Controllers;
 
@@ -164,5 +167,33 @@ public class ProductsControllerTests : IClassFixture<CatalogApiFactory>, IAsyncL
     var response = await _client.PostAsJsonAsync("/api/products",
         new CreateProductCommand("Laptop", "X", 100m, 1, Guid.NewGuid(), "javascript:alert(1)"));
     response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+  }
+
+  [Fact]
+  public async Task ImageHostAllowListIsEnforcedWhenSet()
+  {
+    using var limited = _factory.WithWebHostBuilder(b => b.ConfigureAppConfiguration((_, config) =>
+      config.AddInMemoryCollection(new Dictionary<string, string?>
+      {
+        ["ProductImages:AllowedOrigins"] = "https://images.example.com"
+      })));
+    var client = limited.CreateClient();
+
+    var category = await (await client.PostAsJsonAsync("/api/categories", new CreateCategoryCommand("Electronics")))
+      .Content.ReadFromJsonAsync<CategoryDto>();
+
+    var allowed = await client.PostAsJsonAsync("/api/products",
+      new CreateProductCommand("Laptop", "X", 100m, 1, category!.Id, "https://images.example.com/laptop.png"));
+    allowed.StatusCode.Should().Be(HttpStatusCode.Created);
+
+    var blocked = await client.PostAsJsonAsync("/api/products",
+      new CreateProductCommand("Laptop", "X", 100m, 1, category.Id, "https://other.example.com/laptop.png"));
+    blocked.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    (await blocked.Content.ReadAsStringAsync()).Should().Contain("Image URL host is not allowed.");
+
+    // An empty list (the default factory) accepts any host.
+    var open = await _client.PostAsJsonAsync("/api/products",
+      new CreateProductCommand("Laptop", "X", 100m, 1, category.Id, "https://other.example.com/laptop.png"));
+    open.StatusCode.Should().Be(HttpStatusCode.Created);
   }
 }

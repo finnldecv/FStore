@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="800" height="600" role="img" aria-label="trail runner">
+<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFE7B0"/><stop offset="1" stop-color="#F59E0B"/></linearGradient></defs>
+<rect width="800" height="600" fill="url(#g)"/>
+<ellipse cx="400" cy="500" rx="240" ry="22" fill="rgba(0,0,0,0.12)"/>
+<path d="M170 380 C170 330 210 300 260 300 L330 290 L420 250 C470 240 520 280 560 320 L630 340 C650 345 655 380 630 390 L190 400 Z" fill="#2A2623"/><path d="M180 400 H640 V425 H180 Z" fill="#FFFFFF"/><path d="M360 300 L400 330 M390 285 L430 315" stroke="#FFFFFF" stroke-width="10" stroke-linecap="round"/>
+</svg>
