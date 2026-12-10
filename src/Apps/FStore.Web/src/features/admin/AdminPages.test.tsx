@@ -109,10 +109,42 @@ describe('ProductFormPage', () => {
     submit();
     await waitFor(() =>
       expect(http.post).toHaveBeenCalledWith('/catalog/api/products', {
-        name: 'Phone', description: 'Nice', price: 10, stockQuantity: 5, categoryId: 'c1', imageUrl: '',
+        name: 'Phone', description: 'Nice', price: 10, stockQuantity: 5, categoryId: 'c1', imageUrl: '', salePrice: null, additionalImageUrls: [],
       }),
     );
     expect(await screen.findByText('product list')).toBeInTheDocument();
+  });
+
+  it('sends a sale price and the additional images, skipping blank fields', async () => {
+    vi.mocked(http.post).mockResolvedValue({});
+    renderCreate();
+    await fill({ price: '100' });
+    fireEvent.change(screen.getByLabelText(/Sale price/), { target: { value: '80' } });
+    fireEvent.change(screen.getByLabelText('Additional image 1'), { target: { value: ' https://i.test/1.png ' } });
+    fireEvent.change(screen.getByLabelText('Additional image 3'), { target: { value: 'https://i.test/3.png' } });
+    submit();
+    await waitFor(() => expect(http.post).toHaveBeenCalled());
+    expect(vi.mocked(http.post).mock.calls[0][1]).toMatchObject({
+      salePrice: 80, additionalImageUrls: ['https://i.test/1.png', 'https://i.test/3.png'],
+    });
+  });
+
+  it.each(['100', '120', '0'])('rejects a sale price of %s on a price of 100', async (sale) => {
+    renderCreate();
+    await fill({ price: '100' });
+    fireEvent.change(screen.getByLabelText(/Sale price/), { target: { value: sale } });
+    submit();
+    expect(await screen.findByText(/Sale price must be/)).toBeInTheDocument();
+    expect(http.post).not.toHaveBeenCalled();
+  });
+
+  it('rejects an additional image that is not an http URL', async () => {
+    renderCreate();
+    await fill({});
+    fireEvent.change(screen.getByLabelText('Additional image 2'), { target: { value: 'javascript:alert(1)' } });
+    submit();
+    expect(await screen.findByText(/Additional images must be absolute/)).toBeInTheDocument();
+    expect(http.post).not.toHaveBeenCalled();
   });
 
   it('edit mode loads the product and updates it with PUT', async () => {

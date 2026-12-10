@@ -5,7 +5,10 @@ import { getMyOrders } from '../../api/order';
 import { OrderStatusBadge } from './orderStatus';
 import { useAuth } from '../auth/AuthContext';
 
+import { usePageTitle } from '../../shared/usePageTitle';
+
 export const OrderHistoryPage = () => {
+  usePageTitle('Your orders');
   const { userId } = useAuth();
   const { data: orders, isLoading, error } = useQuery({
     queryKey: ['orders', userId],

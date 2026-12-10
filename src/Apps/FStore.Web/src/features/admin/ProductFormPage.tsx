@@ -7,12 +7,42 @@ import { getCategories, getProductById } from '../../api/catalog';
 import { http } from '../../api/client';
 import { ProductImage } from '../product/ProductImage';
 import { PageHeader } from '../../shared/PageHeader';
+import { usePageTitle } from '../../shared/usePageTitle';
 
-const validateProduct = (p: { name: string; price: number; stockQuantity: number; categoryId: string }) => {
+const MAX_EXTRA_IMAGES = 4;
+
+const isHttpUrl = (value: string) => {
+  try {
+    const u = new URL(value);
+    return u.protocol === 'http:' || u.protocol === 'https:';
+  } catch {
+    return false;
+  }
+};
+
+interface ProductFormValues {
+  name: string;
+  price: number;
+  stockQuantity: number;
+  categoryId: string;
+  imageUrl: string;
+  salePrice: string;
+  additionalImageUrls: string[];
+}
+
+const validateProduct = (p: ProductFormValues) => {
   if (!p.name.trim()) return 'Product name is required.';
   if (!p.categoryId) return 'Select a category.';
   if (!(Number(p.price) > 0)) return 'Price must be greater than 0.';
   if (!(Number(p.stockQuantity) >= 0)) return 'Stock cannot be negative.';
+  if (p.salePrice.trim()) {
+    const sale = Number(p.salePrice);
+    if (!(sale > 0)) return 'Sale price must be greater than 0.';
+    if (!(sale < Number(p.price))) return 'Sale price must be below the regular price.';
+  }
+  const extras = p.additionalImageUrls.map((u) => u.trim()).filter(Boolean);
+  if (extras.length > MAX_EXTRA_IMAGES) return `Add at most ${MAX_EXTRA_IMAGES} additional images.`;
+  if (extras.some((u) => !isHttpUrl(u))) return 'Additional images must be absolute http or https URLs.';
   return null;
 };
 
@@ -34,10 +64,11 @@ export const ProductFormPage = () => {
 
 const ProductForm = ({ id, existingProduct }: { id?: string; existingProduct?: Product }) => {
   const isEditMode = !!id;
+  usePageTitle(isEditMode ? 'Edit product' : 'New product');
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
-  const [formData, setFormData] = useState(() => {
+  const [formData, setFormData] = useState<ProductFormValues & { description: string }>(() => {
     if (existingProduct) {
       return {
         name: existingProduct.name,
@@ -46,6 +77,12 @@ const ProductForm = ({ id, existingProduct }: { id?: string; existingProduct?: P
         stockQuantity: existingProduct.stockQuantity,
         categoryId: existingProduct.categoryId,
         imageUrl: existingProduct.imageUrl ?? '',
+        salePrice: existingProduct.salePrice != null ? String(existingProduct.salePrice) : '',
+        // The primary image is its own field; the rest of imageUrls are the extras.
+        additionalImageUrls: [
+          ...(existingProduct.imageUrls ?? []).slice(existingProduct.imageUrl ? 1 : 0),
+          ...Array(MAX_EXTRA_IMAGES).fill(''),
+        ].slice(0, MAX_EXTRA_IMAGES),
       };
     }
     return {
@@ -55,6 +92,8 @@ const ProductForm = ({ id, existingProduct }: { id?: string; existingProduct?: P
       stockQuantity: 0,
       categoryId: '',
       imageUrl: '',
+      salePrice: '',
+      additionalImageUrls: Array(MAX_EXTRA_IMAGES).fill(''),
     };
   });
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -73,6 +112,9 @@ const ProductForm = ({ id, existingProduct }: { id?: string; existingProduct?: P
         stockQuantity: Number(formData.stockQuantity),
         categoryId: formData.categoryId,
         imageUrl: formData.imageUrl.trim(),
+        // PUT replaces both: null clears the sale, the list is the full set of extra images.
+        salePrice: formData.salePrice.trim() ? Number(formData.salePrice) : null,
+        additionalImageUrls: formData.additionalImageUrls.map((u) => u.trim()).filter(Boolean),
       };
 
       if (isEditMode) {
@@ -172,6 +214,25 @@ const ProductForm = ({ id, existingProduct }: { id?: string; existingProduct?: P
               </div>
             )}
 
+            <fieldset className="mb-3">
+              <legend className="form-label fs-6">Additional images (optional, up to {MAX_EXTRA_IMAGES})</legend>
+              {formData.additionalImageUrls.map((url, i) => (
+                <Form.Control
+                  key={i}
+                  type="url"
+                  className="mb-2"
+                  aria-label={`Additional image ${i + 1}`}
+                  placeholder="https://..."
+                  value={url}
+                  onChange={(e) => {
+                    const next = [...formData.additionalImageUrls];
+                    next[i] = e.target.value;
+                    setFormData({ ...formData, additionalImageUrls: next });
+                  }}
+                />
+              ))}
+            </fieldset>
+
             <Row>
               <Col md={6}>
                 <Form.Group className="mb-4" controlId="product-price">
@@ -199,6 +260,18 @@ const ProductForm = ({ id, existingProduct }: { id?: string; existingProduct?: P
                 </Form.Group>
               </Col>
             </Row>
+
+            <Form.Group className="mb-4" controlId="product-sale-price" style={{ maxWidth: '50%' }}>
+              <Form.Label>Sale price ($, optional)</Form.Label>
+              <Form.Control
+                type="number"
+                step="0.01"
+                min="0.01"
+                value={formData.salePrice}
+                onChange={(e) => setFormData({ ...formData, salePrice: e.target.value })}
+              />
+              <Form.Text className="text-muted">Must be below the regular price. Leave empty for no sale.</Form.Text>
+            </Form.Group>
 
             <div className="d-flex justify-content-end gap-2">
               <Button

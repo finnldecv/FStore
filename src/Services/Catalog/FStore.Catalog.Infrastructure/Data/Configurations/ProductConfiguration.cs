@@ -20,6 +20,14 @@ public class ProductConfiguration : IEntityTypeConfiguration<Product>
     builder.Property(p => p.ImageUrl)
     .HasMaxLength(2048);
 
+    builder.Property(p => p.SalePrice)
+    .HasColumnType("decimal(18,2)");
+
+    builder.Ignore(p => p.EffectivePrice);
+
+    builder.Navigation(p => p.AdditionalImages)
+    .UsePropertyAccessMode(PropertyAccessMode.Property);
+
     builder.Property(p => p.RowVersion)
     .IsRowVersion();
 

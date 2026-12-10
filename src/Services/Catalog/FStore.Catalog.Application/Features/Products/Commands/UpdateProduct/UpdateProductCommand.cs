@@ -9,4 +9,6 @@ public record UpdateProductCommand(
   decimal Price,
   int StockQuantity,
   Guid CategoryId,
-  string? ImageUrl = null) : IRequest<bool>;
+  string? ImageUrl = null,
+  decimal? SalePrice = null,
+  IReadOnlyList<string>? AdditionalImageUrls = null) : IRequest<bool>;

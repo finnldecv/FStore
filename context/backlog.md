@@ -6,7 +6,7 @@ One prioritised list. It replaces the follow-ups that were scattered through the
 
 1. Admin order management: list, ship, deliver (`MarkAsShipped` exists in the domain only, no endpoints).
 2. Show the cancellation reason: add `CancellationReason` to `OrderDto`.
-3. Product gallery and a low-stock indicator; sorting and sale price; 404 page and SEO tags; order emails.
+3. Order emails. (Gallery, low-stock, sort, sale price, 404 page and SEO tags: spec 11, done.)
 4. A real payment provider behind `IPaymentGateway`, and a refund path for cancelling a paid order (today: no refund).
 
 ## Reliability and operations
@@ -21,6 +21,7 @@ One prioritised list. It replaces the follow-ups that were scattered through the
 9. CSP: `style-src 'unsafe-inline'` (React inline styles) and `img-src` defaults to `https:` unless `IMAGE_ORIGINS` is set.
 10. Image upload and storage (products use a pasted URL today).
 11. Server-side "add N" for the basket, so two simultaneous adds cannot lose one.
-12. A segmented quantity stepper in the cart row, and sale / new / rating data on cards.
+12. A segmented quantity stepper in the cart row, and new / rating data on cards (sale price is done, spec 11).
+15. Prerendering if search traffic matters (page titles and meta tags are client-side only), and the other list filters in the URL (only the sort is).
 13. Basket handlers repeat length and empty checks that validators already do; keep one place.
 14. Purging old secrets from git history (`git filter-repo`): your decision; rotation is required either way.

@@ -8,7 +8,10 @@ import { OrderStatusBadge } from "./orderStatus";
 import { canCancelOrder } from "./orderRules";
 import { useAuth } from "../auth/AuthContext";
 
+import { usePageTitle } from '../../shared/usePageTitle';
+
 export const OrderDetailPage = () => {
+  usePageTitle('Order details');
   const { id } = useParams<{ id: string }>();
   const queryClient = useQueryClient();
   const { userId } = useAuth();

@@ -51,7 +51,7 @@ public class SetBasketItemCommandHandler : IRequestHandler<SetBasketItemCommand,
       }
 
       line.ProductName = product.Name;
-      line.Price = product.Price;
+      line.Price = product.EffectivePrice;
       line.Quantity = request.Quantity;
     }
 

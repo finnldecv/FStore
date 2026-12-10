@@ -56,3 +56,21 @@
 
 /* Success */
 .success-mark { color: var(--state-success); font-size: 3rem; }
+
+
+/* ── Price, sale and stock hints ── */
+.price { display: inline-flex; align-items: baseline; gap: .5rem; flex-wrap: wrap; }
+.price-sale { color: var(--sale-text); font-weight: 700; }
+.price-regular { color: var(--text-muted); font-weight: 400; font-size: .8em; text-decoration: line-through; }
+.stock-hint { color: var(--warning-text); font-weight: 600; }
+
+/* ── Product gallery ── */
+.gallery-thumbs { display: flex; gap: .5rem; margin-top: .75rem; flex-wrap: wrap; }
+.gallery-thumb { padding: 0; border: 2px solid transparent; border-radius: var(--radius-sm); background: none; width: 72px; cursor: pointer; overflow: hidden; }
+.gallery-thumb .product-image { aspect-ratio: 1 / 1; font-size: 1.5rem; border-radius: 0; box-shadow: none; }
+.gallery-thumb[aria-pressed="true"] { border-color: var(--ink); }
+.gallery-thumb:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+
+/* ── Sort control and 404 ── */
+.sort-select { max-width: 220px; }
+.not-found-code { font-size: var(--fs-display); line-height: var(--lh-display); font-weight: 700; }

@@ -40,17 +40,21 @@ public class GetProductsQueryHandler : IRequestHandler<GetProductsQuery, PagedRe
 
     var totalCount = await query.CountAsync(ct);
 
-    var items = await query
-    .OrderBy(p => p.Name)
-    .Skip((request.PageNumber - 1) * request.PageSize)
-    .Take(request.PageSize)
-    .Select(p => new ProductDto
-      (
-        p.Id, p.Name, p.Description,
-        p.Price.Amount, p.Price.Currency,
-        p.StockQuantity, p.CategoryId, p.ImageUrl
-      ))
+    // Sort by what the shopper pays (sale price when set); Id keeps paging stable across equal keys.
+    var ordered = request.SortBy switch
+    {
+      ProductSortBy.Name => query.OrderBy(p => p.Name).ThenBy(p => p.Id),
+      ProductSortBy.PriceAsc => query.OrderBy(p => p.SalePrice ?? p.Price.Amount).ThenBy(p => p.Id),
+      ProductSortBy.PriceDesc => query.OrderByDescending(p => p.SalePrice ?? p.Price.Amount).ThenBy(p => p.Id),
+      _ => query.OrderByDescending(p => p.CreatedAt).ThenBy(p => p.Id)
+    };
+
+    var products = await ordered
+      .Skip((request.PageNumber - 1) * request.PageSize)
+      .Take(request.PageSize)
+      .Include(p => p.AdditionalImages)
       .ToListAsync(ct);
+    var items = products.Select(p => p.ToDto()).ToList();
 
     return new PagedResult<ProductDto>
     {

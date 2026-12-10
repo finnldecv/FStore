@@ -4,7 +4,10 @@ import { Link, useNavigate } from 'react-router-dom';
 import { PasswordInput } from './PasswordInput';
 import { http } from '../../api/client';
 
+import { usePageTitle } from '../../shared/usePageTitle';
+
 export const RegisterPage = () => {
+  usePageTitle('Create account');
   const [formData, setFormData] = useState({ email: '', password: '', firstName: '', lastName: '' });
   const [error, setError] = useState('');
   const navigate = useNavigate();

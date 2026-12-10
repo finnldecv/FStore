@@ -1,7 +1,14 @@
+using System.Text.Json.Serialization;
+
 namespace FStore.Basket.Infrastructure.Catalog;
 
 /// <summary>What Basket needs to know about a product. Always comes from Catalog, never from the client.</summary>
-public sealed record CatalogProduct(Guid Id, string Name, decimal Price, int StockQuantity);
+public sealed record CatalogProduct(Guid Id, string Name, decimal Price, int StockQuantity, decimal? SalePrice = null)
+{
+  /// <summary>What the shopper pays: the sale price when there is one, otherwise the regular price.</summary>
+  [JsonIgnore]
+  public decimal EffectivePrice => SalePrice ?? Price;
+}
 
 public interface ICatalogClient
 {

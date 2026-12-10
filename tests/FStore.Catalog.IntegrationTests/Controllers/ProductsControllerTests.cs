@@ -161,6 +161,79 @@ public class ProductsControllerTests : IClassFixture<CatalogApiFactory>, IAsyncL
     fetched!.ImageUrl.Should().Be("https://cdn.example.com/laptop.png");
   }
 
+  private async Task<Guid> NewCategoryAsync()
+  {
+    var category = await (await _client.PostAsJsonAsync("/api/categories", new CreateCategoryCommand("Shoes")))
+      .Content.ReadFromJsonAsync<CategoryDto>();
+    return category!.Id;
+  }
+
+  [Fact]
+  public async Task SaleAndExtraImagesRoundTripAndPutReplacesThem()
+  {
+    var categoryId = await NewCategoryAsync();
+    var created = await (await _client.PostAsJsonAsync("/api/products",
+        new CreateProductCommand("Boot", "X", 100m, 4, categoryId, "https://i.test/0.png", 80m,
+          new[] { "https://i.test/1.png", "https://i.test/2.png" })))
+      .Content.ReadFromJsonAsync<ProductDto>();
+
+    var fetched = await _client.GetFromJsonAsync<ProductDto>($"/api/products/{created!.Id}");
+    fetched!.SalePrice.Should().Be(80m);
+    fetched.ImageUrls.Should().Equal("https://i.test/0.png", "https://i.test/1.png", "https://i.test/2.png");
+    fetched.CreatedAt.Should().BeAfter(DateTime.UtcNow.AddMinutes(-5));
+
+    var put = await _client.PutAsJsonAsync($"/api/products/{created.Id}",
+        new UpdateProductCommand(created.Id, "Boot", "X", 100m, 4, categoryId, "https://i.test/0.png", null,
+          new[] { "https://i.test/9.png" }));
+    put.StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+    var after = await _client.GetFromJsonAsync<ProductDto>($"/api/products/{created.Id}");
+    after!.SalePrice.Should().BeNull();
+    after.ImageUrls.Should().Equal("https://i.test/0.png", "https://i.test/9.png");
+  }
+
+  [Fact]
+  public async Task SalePriceAtOrAbovePriceIsBadRequest()
+  {
+    var categoryId = await NewCategoryAsync();
+    var response = await _client.PostAsJsonAsync("/api/products",
+        new CreateProductCommand("Boot", "X", 100m, 4, categoryId, null, 100m));
+    response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+  }
+
+  [Fact]
+  public async Task SortByOrdersByEffectivePriceAndPagesStably()
+  {
+    var categoryId = await NewCategoryAsync();
+    foreach (var (name, price, sale) in new (string, decimal, decimal?)[]
+      { ("A", 90m, 50m), ("B", 60m, null), ("C", 10m, null), ("D", 60m, null), ("E", 70m, null) })
+    {
+      (await _client.PostAsJsonAsync("/api/products",
+        new CreateProductCommand(name, "X", price, 1, categoryId, null, sale))).EnsureSuccessStatusCode();
+    }
+
+    async Task<List<string>> Get(string query)
+    {
+      var r = await _client.GetFromJsonAsync<PagedResult<ProductDto>>($"/api/products?{query}");
+      return r!.Items.Select(i => i.Name).ToList();
+    }
+
+    (await Get("sortBy=priceAsc")).Take(2).Should().Equal("C", "A");
+    (await Get("sortBy=priceDesc")).First().Should().Be("E");
+    (await Get("sortBy=name")).Should().Equal("A", "B", "C", "D", "E");
+    (await Get("sortBy=newest")).Should().Equal("E", "D", "C", "B", "A");
+    var paged = new List<string>();
+    for (var page = 1; page <= 3; page++) paged.AddRange(await Get($"sortBy=priceAsc&pageNumber={page}&pageSize=2"));
+    paged.Should().Equal(await Get("sortBy=priceAsc"));
+  }
+
+  [Fact]
+  public async Task UnknownSortIsBadRequest()
+  {
+    (await _client.GetAsync("/api/products?sortBy=cheapest")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    (await _client.GetAsync("/api/products?sortBy=99")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+  }
+
   [Fact]
   public async Task CreateWithJavascriptImageUrlReturnsBadRequest()
   {

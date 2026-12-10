@@ -1,7 +1,10 @@
 import { Button, Card } from 'react-bootstrap';
 import { Link } from 'react-router-dom';
 
+import { usePageTitle } from '../../shared/usePageTitle';
+
 export const CheckoutSuccessPage = () => {
+  usePageTitle('Order placed');
   return (
     <div className="py-5 text-center">
       <Card className="mx-auto" style={{ maxWidth: '600px' }}>

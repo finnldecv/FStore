@@ -1,12 +1,23 @@
 import { Alert, Row, Col, Spinner, InputGroup, Form, Pagination } from 'react-bootstrap';
 import { useQuery } from '@tanstack/react-query';
+import { useSearchParams } from 'react-router-dom';
 import { getCategories, getProducts } from '../../api/catalog';
+import { DEFAULT_SORT, PRODUCT_SORTS } from './sort';
+import type { ProductSort } from '../../api/catalog';
+import { usePageTitle } from '../../shared/usePageTitle';
 import { ProductCard } from './ProductCard';
 import { useCallback, useState } from 'react';
 import { useDebounce } from 'use-debounce';
 import { PriceRangeFilter } from './PriceRangeFilter';
 
+const parseSort = (value: string | null): ProductSort =>
+  PRODUCT_SORTS.find((s) => s.value === value)?.value ?? DEFAULT_SORT;
+
 export const ProductListPage = () => {
+  usePageTitle('Products', 'Browse every product in the FStore catalogue. Filter by category and price, and sort by price or name.');
+  const [searchParams, setSearchParams] = useSearchParams();
+  // The sort lives in the URL so a sorted view survives a reload and can be linked.
+  const sort = parseSort(searchParams.get('sort'));
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('');
   const [priceRange, setPriceRange] = useState<{ min: number, max: number }>({ min: 0, max: 2500 });
@@ -18,12 +29,23 @@ export const ProductListPage = () => {
   });
 
   const { data, isLoading, error } = useQuery({
-    queryKey: ['products', debouncedSearch, selectedCategory, priceRange, currentPage],
-    queryFn: () => getProducts(debouncedSearch, selectedCategory, priceRange.min, priceRange.max, currentPage, 12),
+    queryKey: ['products', debouncedSearch, selectedCategory, priceRange, currentPage, sort],
+    queryFn: () => getProducts(debouncedSearch, selectedCategory, priceRange.min, priceRange.max, currentPage, 12, sort),
   });
 
   const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setSearchTerm(e.target.value)
+    setCurrentPage(1);
+  };
+
+  const handleSortChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    const next = parseSort(e.target.value);
+    setSearchParams((prev) => {
+      const params = new URLSearchParams(prev);
+      if (next === DEFAULT_SORT) params.delete('sort');
+      else params.set('sort', next);
+      return params;
+    }, { replace: true });
     setCurrentPage(1);
   };
 
@@ -101,6 +123,15 @@ export const ProductListPage = () => {
             {cat.name}
           </button>
         ))}
+      </div>
+
+      <div className="d-flex justify-content-end align-items-center gap-2 mb-3">
+        <label htmlFor="product-sort" className="text-muted mb-0">Sort by</label>
+        <Form.Select id="product-sort" className="sort-select" value={sort} onChange={handleSortChange}>
+          {PRODUCT_SORTS.map((o) => (
+            <option key={o.value} value={o.value}>{o.label}</option>
+          ))}
+        </Form.Select>
       </div>
 
       <Row>

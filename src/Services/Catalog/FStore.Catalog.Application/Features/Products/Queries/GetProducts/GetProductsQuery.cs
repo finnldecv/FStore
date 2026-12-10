@@ -10,5 +10,6 @@ public record GetProductsQuery(
   decimal? MinPrice = null,
   decimal? MaxPrice = null,
   int PageNumber = 1,
-  int PageSize = 12
+  int PageSize = 12,
+  ProductSortBy SortBy = ProductSortBy.Newest
 ) : IRequest<PagedResult<ProductDto>>;

@@ -150,4 +150,16 @@ public class SetBasketItemCommandHandlerTests
     await act.Should().ThrowAsync<ServiceUnavailableException>();
     await _repository.DidNotReceiveWithAnyArgs().SaveBasketAsync(default!);
   }
+
+  [Fact]
+  public async Task ASaleProductIsAddedAtItsSalePrice()
+  {
+    _catalog.GetProductAsync(_productId, Arg.Any<bool>(), Arg.Any<CancellationToken>())
+      .Returns(new CatalogProduct(_productId, "Laptop", 100m, 10, SalePrice: 79.5m));
+    _repository.GetBasketAsync(_userId).Returns((ShoppingCart?)null);
+
+    var cart = await _handler.Handle(new SetBasketItemCommand(_userId, _productId, 1), CancellationToken.None);
+
+    cart.Items[0].Price.Should().Be(79.5m);
+  }
 }

@@ -16,18 +16,10 @@ public class GetProductByIdQueryHandler : IRequestHandler<GetProductByIdQuery, P
   }
   public async Task<ProductDto?> Handle(GetProductByIdQuery request, CancellationToken ct)
   {
-    return await _context.Products
+    var product = await _context.Products
       .AsNoTracking()
-      .Where(p => p.Id == request.Id)
-      .Select(p => new ProductDto(
-        p.Id,
-        p.Name,
-        p.Description,
-        p.Price.Amount,
-        p.Price.Currency,
-        p.StockQuantity,
-        p.CategoryId,
-        p.ImageUrl
-      )).FirstOrDefaultAsync(ct);
+      .Include(p => p.AdditionalImages)
+      .FirstOrDefaultAsync(p => p.Id == request.Id, ct);
+    return product?.ToDto();
   }
 }

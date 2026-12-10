@@ -37,4 +37,32 @@ public class ProductPriceChangedConsumerTests
     await repo.Received(1).SaveBasketAsync(cart);
     await catalog.Received(1).InvalidateAsync(productId);
   }
+
+  [Theory]
+  [InlineData(80.0, 80.0)]
+  [InlineData(null, 100.0)]
+  public async Task CartLineFollowsTheEffectivePrice(double? sale, double expected)
+  {
+    var productId = Guid.NewGuid();
+    var userId = Guid.NewGuid();
+    var cart = new ShoppingCart
+    {
+      UserId = userId,
+      Items = [new ShoppingCartItem { ProductId = productId, Price = 50m, Quantity = 1 }]
+    };
+    var repo = Substitute.For<IBasketRepository>();
+    repo.GetUserIdsByProductAsync(productId).Returns([userId]);
+    repo.GetBasketAsync(userId).Returns(cart);
+    var consumer = new ProductPriceChangedConsumer(repo, Substitute.For<ICatalogClient>(),
+      NullLogger<ProductPriceChangedConsumer>.Instance);
+    var ctx = Substitute.For<ConsumeContext<ProductPriceChangedEvent>>();
+    ctx.Message.Returns(new ProductPriceChangedEvent
+    {
+      ProductId = productId, OldPrice = 100m, NewPrice = 100m, SalePrice = sale is null ? null : (decimal)sale
+    });
+
+    await consumer.Consume(ctx);
+
+    cart.Items[0].Price.Should().Be((decimal)expected);
+  }
 }

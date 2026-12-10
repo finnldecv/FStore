@@ -39,4 +39,32 @@ describe('ProductListPage category pills', () => {
     });
     expect(screen.getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true');
   });
+
+  it('changing the sort sends it to the API, puts it in the URL and resets the page', async () => {
+    window.history.pushState({}, '', '/');
+    render(<ProductListPage />);
+    const select = await screen.findByLabelText('Sort by');
+    expect(select).toHaveValue('newest');
+
+    fireEvent.change(select, { target: { value: 'priceAsc' } });
+
+    await waitFor(() => {
+      const last = vi.mocked(catalogApi.getProducts).mock.calls.at(-1)!;
+      expect(last[4]).toBe(1); // page
+      expect(last[6]).toBe('priceAsc');
+    });
+    expect(window.location.search).toBe('?sort=priceAsc');
+  });
+
+  it('reads the sort from the URL on load and ignores an unknown value', async () => {
+    window.history.pushState({}, '', '/?sort=priceDesc');
+    const { unmount } = render(<ProductListPage />);
+    expect(await screen.findByLabelText('Sort by')).toHaveValue('priceDesc');
+    await waitFor(() => expect(vi.mocked(catalogApi.getProducts).mock.calls.at(-1)![6]).toBe('priceDesc'));
+    unmount();
+
+    window.history.pushState({}, '', '/?sort=cheapest');
+    render(<ProductListPage />);
+    expect(await screen.findByLabelText('Sort by')).toHaveValue('newest');
+  });
 });

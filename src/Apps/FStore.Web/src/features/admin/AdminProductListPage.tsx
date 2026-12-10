@@ -5,7 +5,10 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { getCategories, getProducts } from "../../api/catalog";
 import { http } from "../../api/client";
 
+import { usePageTitle } from '../../shared/usePageTitle';
+
 export const AdminProductListPage = () => {
+  usePageTitle('Manage products');
   const queryClient = useQueryClient();
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [productToDelete, setProductToDelete] = useState<string | null>(null);

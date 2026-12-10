@@ -68,7 +68,7 @@ public class CheckoutBasketCommandHandler : IRequestHandler<CheckoutBasketComman
         {
           ProductId = product.Id,
           ProductName = product.Name,
-          UnitPrice = product.Price,
+          UnitPrice = product.EffectivePrice,
           Quantity = line.Quantity
         });
     }

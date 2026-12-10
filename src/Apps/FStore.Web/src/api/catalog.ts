@@ -9,7 +9,14 @@ export interface Product {
   stockQuantity: number;
   categoryId: string;
   imageUrl?: string | null;
+  /** What the shopper pays when set; always below `price`. */
+  salePrice?: number | null;
+  /** Every image, primary first. */
+  imageUrls?: string[];
+  createdAt?: string;
 }
+
+export type ProductSort = 'newest' | 'name' | 'priceAsc' | 'priceDesc';
 
 export interface Category {
   id: string;
@@ -33,7 +40,8 @@ export const getProducts = async (
   minPrice?: number,
   maxPrice?: number,
   pageNumber: number = 1,
-  pageSize: number = 12
+  pageSize: number = 12,
+  sortBy: ProductSort = 'newest'
 ): Promise<PagedResult<Product>> => {
   const params = new URLSearchParams();
   if (searchTerm) params.append('search', searchTerm)
@@ -42,6 +50,7 @@ export const getProducts = async (
   if (maxPrice != undefined) params.append('maxPrice', maxPrice.toString());
   params.append('pageNumber', pageNumber.toString());
   params.append('pageSize', pageSize.toString());
+  params.append('sortBy', sortBy);
 
   const { data } = await http.get<PagedResult<Product>>('/catalog/api/products', { params });
   return data;

@@ -23,12 +23,13 @@ public class ProductsController : ControllerBase
     [FromQuery] decimal? minPrice,
     [FromQuery] decimal? maxPrice,
     [FromQuery] int pageNumber = 1,
-    [FromQuery] int pageSize = 12
+    [FromQuery] int pageSize = 12,
+    [FromQuery] ProductSortBy sortBy = ProductSortBy.Newest
   )
   {
     var result = await _mediator.Send(new GetProductsQuery(
       search, categoryId, minPrice,
-      maxPrice, pageNumber, pageSize
+      maxPrice, pageNumber, pageSize, sortBy
       )
     );
     return Ok(result);

@@ -70,6 +70,33 @@ public class CheckoutBasketCommandHandlerTests
   }
 
   [Fact]
+  public async Task ASaleProductIsPublishedAtItsSalePrice()
+  {
+    CartHas();
+    _catalog.GetProductAsync(_productId, true, Arg.Any<CancellationToken>())
+      .Returns(new CatalogProduct(_productId, "Laptop", 100m, 5, SalePrice: 80m));
+
+    await _handler.Handle(new CheckoutBasketCommand(_userId, "1 Main St", "note"), CancellationToken.None);
+
+    await _eventBus.Received(1).PublishAsync(Arg.Is<BasketCheckoutEvent>(e =>
+      e.Items[0].UnitPrice == 80m), Arg.Any<CancellationToken>());
+  }
+
+  [Fact]
+  public async Task ASaleThatEndedBeforeCheckoutIsRepricedToTheRegularPrice()
+  {
+    // The cart still holds the old sale price (0.01 in CartHas); Catalog no longer has a sale.
+    CartHas();
+    _catalog.GetProductAsync(_productId, true, Arg.Any<CancellationToken>())
+      .Returns(new CatalogProduct(_productId, "Laptop", 100m, 5, SalePrice: null));
+
+    await _handler.Handle(new CheckoutBasketCommand(_userId, "1 Main St", "note"), CancellationToken.None);
+
+    await _eventBus.Received(1).PublishAsync(Arg.Is<BasketCheckoutEvent>(e =>
+      e.Items[0].UnitPrice == 100m), Arg.Any<CancellationToken>());
+  }
+
+  [Fact]
   public async Task TheEventCarriesTheAttemptsCheckoutIdAndAReusedIdIsPublishedAgain()
   {
     CartHas();

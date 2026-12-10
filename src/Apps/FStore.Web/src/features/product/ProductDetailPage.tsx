@@ -5,7 +5,10 @@ import { useQuery } from "@tanstack/react-query";
 import { getCategoryById, getProductById } from "../../api/catalog";
 import { useAddToBasket } from "../cart/hooks";
 import { PageHeader } from "../../shared/PageHeader";
-import { ProductImage } from "./ProductImage";
+import { ProductGallery } from "./ProductGallery";
+import { PriceTag } from "./PriceTag";
+import { stockState } from "./stock";
+import { usePageTitle } from "../../shared/usePageTitle";
 
 export const ProductDetailPage = () => {
   const { id } = useParams<{ id: string }>();
@@ -24,6 +27,11 @@ export const ProductDetailPage = () => {
     queryFn: () => getCategoryById(product!.categoryId),
     enabled: !!product?.categoryId,
   });
+
+  usePageTitle(
+    product?.name ?? 'Product',
+    product ? product.description.slice(0, 150) : undefined,
+  );
 
   const handleAddToCard = () => {
     if (!product) return;
@@ -57,7 +65,8 @@ export const ProductDetailPage = () => {
     );
   }
 
-  const inStock = product.stockQuantity > 0;
+  const stock = stockState(product.stockQuantity);
+  const inStock = stock !== 'out';
 
   return (
     <div>
@@ -71,7 +80,7 @@ export const ProductDetailPage = () => {
 
       <Row className="g-4">
         <Col md={6}>
-          <ProductImage src={product.imageUrl} alt={product.name} className="detail-image" dimmed={!inStock} />
+          <ProductGallery name={product.name} imageUrls={product.imageUrls} imageUrl={product.imageUrl} dimmed={!inStock} />
         </Col>
 
         <Col md={6}>
@@ -81,12 +90,11 @@ export const ProductDetailPage = () => {
 
           <p className="text-muted">{product.description}</p>
 
-          <p className="fs-3 fw-bold mb-2">${product.price.toFixed(2)}</p>
+          <p className="fs-3 fw-bold mb-2"><PriceTag price={product.price} salePrice={product.salePrice} /></p>
 
           <p className="mb-3">
-            {inStock
-              ? <Badge bg="success">In stock: {product.stockQuantity}</Badge>
-              : <Badge bg="secondary">Out of stock</Badge>}
+            {stock === 'out' && <Badge bg="secondary">Out of stock</Badge>}
+            {stock === 'low' && <span className="stock-hint" role="status">Only {product.stockQuantity} left</span>}
           </p>
 
           {added && (

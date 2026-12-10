@@ -1,5 +1,6 @@
-import { Routes, Route, Navigate } from 'react-router-dom';
+import { Routes, Route } from 'react-router-dom';
 import { Layout } from './shared/Layout';
+import { NotFoundPage } from './shared/NotFoundPage';
 import { ProtectedRoute, AdminRoute } from './shared/ProtectedRoute';
 import { ProductListPage } from './features/product/ProductListPage';
 import { ProductDetailPage } from './features/product/ProductDetailPage';
@@ -33,7 +34,7 @@ function App() {
           <Route path="/admin/products/create" element={<ProductFormPage />} />
           <Route path="/admin/products/edit/:id" element={<ProductFormPage />} />
         </Route>
-        <Route path="*" element={<Navigate to="/" replace />} />
+        <Route path="*" element={<NotFoundPage />} />
       </Routes>
     </Layout>
   );

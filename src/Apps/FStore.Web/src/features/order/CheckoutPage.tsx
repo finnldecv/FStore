@@ -6,7 +6,10 @@ import { checkoutBasket } from '../../api/basket';
 import { useBasket } from '../cart/hooks';
 import { useAuth } from '../auth/AuthContext';
 
+import { usePageTitle } from '../../shared/usePageTitle';
+
 export const CheckoutPage = () => {
+  usePageTitle('Checkout');
   const { userId } = useAuth();
   const navigate = useNavigate();
   const queryClient = useQueryClient();

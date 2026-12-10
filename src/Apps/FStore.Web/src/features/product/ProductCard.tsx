@@ -5,6 +5,7 @@ import type { Product } from '../../api/catalog';
 import { useAddToBasket } from '../cart/hooks';
 import { getCategoryById } from '../../api/catalog';
 import { ProductImage } from './ProductImage';
+import { PriceTag } from './PriceTag';
 
 interface ProductCardProps {
   product: Product
@@ -48,7 +49,7 @@ export const ProductCard = ({ product }: ProductCardProps) => {
       <Link to={`/products/${product.id}`} className="product-link">
         <h3 className="product-name">{product.name}</h3>
         <div className="product-category">{isLoading ? 'Loading...' : category?.name}</div>
-        <div className="fs-5 fw-bold mt-1">${product.price.toFixed(2)}</div>
+        <div className="fs-5 fw-bold mt-1"><PriceTag price={product.price} salePrice={product.salePrice} /></div>
       </Link>
     </article>
   );

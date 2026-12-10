@@ -1,8 +1,10 @@
 import { Row, Col, Card, Button, Table, Alert, Spinner, Form } from 'react-bootstrap';
 import { Link, useNavigate } from 'react-router-dom';
+import { usePageTitle } from '../../shared/usePageTitle';
 import { useBasket, useSetBasketItem, useClearBasket } from './hooks';
 
 export const CartPage = () => {
+  usePageTitle('Your cart');
   const navigate = useNavigate();
   const { data: basket, isLoading, error } = useBasket();
   const setBasketItem = useSetBasketItem();
@@ -46,16 +48,16 @@ export const CartPage = () => {
   if (isEmpty) {
     return (
       <div className='py-5 text-center'>
-        <div style={{ fontSize: '4rem' }}><i className="fa-solid fa-cart-shopping"></i></div>
+        <div style={{ fontSize: '4rem' }}><i className="fa-solid fa-cart-shopping" aria-hidden="true"></i></div>
         <h2 className='mt-3'>Your cart is empty</h2>
-        <p className='text-muted mb-4'>Looks like you haven't added anything yet.</p>
+        <p className='text-muted mb-4'>Find something you like and add it here.</p>
         <Button
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           as={Link as any}
           to='/'
           variant='primary'
           size='lg'>
-          Browse Products
+          Continue shopping
         </Button>
       </div>
     );

@@ -32,7 +32,7 @@ describe('CartPage', () => {
     render(<CartPage />);
 
     expect(screen.getByText(/Your cart is empty/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Browse Products/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Continue shopping/i })).toBeInTheDocument();
   });
 
   it('renders items and calculates total correctly', () => {

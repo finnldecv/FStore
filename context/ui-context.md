@@ -35,7 +35,7 @@ Badges are tinted (`--tint-*`) with a strong text colour. Order status badges ma
 - `Delivered`: `dark`
 - `Cancelled`: `danger`
 
-Only "In stock", "Out of stock" and order status badges exist. Sale, New and rating badges need Catalog data first.
+Out of stock and order status badges exist. The product page shows "Only N left" (text in `--warning-text`, no badge) for 1 to `LOW_STOCK_THRESHOLD` (5, `features/product/stock.ts`) units and nothing above that. A sale shows as the sale price (`--sale-text`, a darker red than `--state-sale`, which is 2.7:1 on the page) with the regular price struck through (`PriceTag`, on cards and the detail page); there is no "-20%" badge. New and rating badges need Catalog data (reviews) first.
 
 ## Typography
 
@@ -68,6 +68,11 @@ Shared building blocks go in `src/shared/`: `Layout`, `Header`, and the `Protect
 
 ## Layout Patterns
 
+- **Gallery (product detail):** `ProductGallery` shows one large 4:3 image and, with more than one image, a strip of 72px thumbnail buttons (`aria-label="Show image N of M"`, `aria-pressed`, keyboard focusable, focus ring). The main image's `alt` is the name plus "(image N of M)". A broken image falls back to the placeholder per image. Add to cart is disabled at stock 0.
+- **Sort and URL state:** a "Sort by" select above the grid (Newest, Name, Price low to high, Price high to low). It lives in the URL (`?sort=priceAsc`, omitted for the default, an unknown value is ignored) so a reload keeps it, and changing it resets to page 1. The other filters are still component state.
+- **404 and empty cart:** `NotFoundPage` for unknown routes (public, no auth), with a "Back to home" button. An empty cart shows an icon, one sentence and a "Continue shopping" button.
+- **Page titles:** `usePageTitle(title, description?)` (`shared/usePageTitle.ts`) sets `document.title` to `"<title> | FStore"` and the meta description, and restores the previous values on unmount. Every page calls it; product detail uses the product name and the first 150 characters of its description. `index.html` holds the static defaults and Open Graph tags (client-side only: crawlers that do not run JavaScript see just those).
+- **Admin product form:** optional sale price (must be below the price) and four optional additional-image URL fields, checked client-side like the validators.
 - **Page shell:** `Layout` = `Header` + `<Container className="page-container py-3 py-lg-4">` (max 1280px). Every route renders inside it; pages do not add their own `Container`. `PageHeader` renders the breadcrumb (product detail, order detail, admin form).
 - **Header:** white-on-page bar with a bottom border (no dark navbar), `fa-shop` + "FStore" wordmark left, uppercase 13px links (Shop, Orders, Admin Panel for admins; the active route has a black underline). Right side: cart icon button with a red count dot, and an account menu (email, Orders, Admin Panel for admins, Logout). Signed out: Login (secondary) and Register (primary) buttons. Collapses to a hamburger below `lg`.
 - **Product grid:** 1 column under 576px, 2 under 1200px, 3 above, `g-4`. `ProductCard` is an image (`ProductImage`, 4:3, placeholder icon when `imageUrl` is missing or fails to load) plus an uppercase name, category caption and price. The whole card links to `/products/:id`; a round 40px black icon button over the image adds to cart (`aria-label="Add {name} to cart"`, disabled when out of stock). Out of stock dims the image and shows a grey badge.

@@ -6,7 +6,10 @@ import { useAuth } from './AuthContext';
 import { PasswordInput } from './PasswordInput';
 import { getReturnPath } from '../../shared/returnPath';
 
+import { usePageTitle } from '../../shared/usePageTitle';
+
 export const LoginPage = () => {
+  usePageTitle('Sign in');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');

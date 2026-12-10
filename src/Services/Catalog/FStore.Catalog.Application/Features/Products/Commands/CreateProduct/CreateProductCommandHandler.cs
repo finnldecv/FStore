@@ -22,17 +22,11 @@ public class CreateProductCommandHandler : IRequestHandler<CreateProductCommand,
       ImageUrl = string.IsNullOrWhiteSpace(request.ImageUrl) ? null : request.ImageUrl.Trim()
     };
 
+    product.SetSalePrice(request.SalePrice);
+    product.SetAdditionalImages(ProductImageInput.Clean(request.AdditionalImageUrls));
+
     _context.Products.Add(product);
     await _context.SaveChangesAsync(ct);
-    return new ProductDto(
-      product.Id,
-      product.Name,
-      product.Description,
-      product.Price.Amount,
-      product.Price.Currency,
-      product.StockQuantity,
-      product.CategoryId,
-      product.ImageUrl
-      );
+    return product.ToDto();
   }
 }

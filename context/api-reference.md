@@ -17,10 +17,10 @@ Policies: **anonymous**, **Authenticated** (any valid token), **AdminOnly** (`ro
 
 | Method and path | Policy | Notes |
 | --- | --- | --- |
-| `GET /products?search&categoryId&minPrice&maxPrice&pageNumber=1&pageSize=12` | anonymous | Paged. Product has `id, name, description, price, stockQuantity, categoryId, imageUrl?`. |
+| `GET /products?search&categoryId&minPrice&maxPrice&pageNumber=1&pageSize=12&sortBy=newest` | anonymous | Paged. `sortBy` is `newest` (default), `name`, `priceAsc` or `priceDesc`; price sorts use the effective price (`salePrice ?? price`); `400` for any other value. Product has `id, name, description, price, currency, stockQuantity, categoryId, imageUrl?, salePrice?, imageUrls[], createdAt`. `imageUrls` lists every image, primary first. |
 | `GET /products/{id}` | anonymous | `404` if unknown. |
-| `POST /products` | AdminOnly | `imageUrl` optional, absolute http(s); host must be in `ProductImages:AllowedOrigins` when that is set. `201`, `400` on validation. |
-| `PUT /products/{id}` | AdminOnly | Same rules. Publishes `ProductPriceChangedEvent` when the price changes. |
+| `POST /products` | AdminOnly | `imageUrl` optional, absolute http(s); host must be in `ProductImages:AllowedOrigins` when that is set. `salePrice` optional, positive and below `price`. `additionalImageUrls` optional, at most 4, same URL rules. `201`, `400` on validation. |
+| `PUT /products/{id}` | AdminOnly | Same rules; a full replace, so a missing `salePrice` clears the sale and `additionalImageUrls` is the whole set of extra images. Publishes `ProductPriceChangedEvent` (with `salePrice`) when the price or the sale price changes. |
 | `DELETE /products/{id}` | AdminOnly | Publishes `ProductDeletedEvent`. |
 | `GET /categories`, `GET /categories/{id}` | anonymous | |
 | `POST /categories`, `PUT /categories/{id}`, `DELETE /categories/{id}` | AdminOnly | |
@@ -55,4 +55,4 @@ Statuses: `Pending`, `StockReserved`, `Paid`, `Confirmed` (legacy, treated as pa
 | `OrderConfirmedEvent` | Order | Payment (charges) |
 | `PaymentProcessedEvent` | Payment | Order (`Paid` or cancel) |
 | `OrderCancelledEvent` (with items) | Order | Catalog (releases stock), Basket (restores the cart) |
-| `ProductPriceChangedEvent`, `ProductDeletedEvent` | Catalog | Basket (drops the cached product) |
+| `ProductPriceChangedEvent` (`OldPrice`, `NewPrice`, additive `SalePrice?`), `ProductDeletedEvent` | Catalog | Basket (drops the cached product; cart line price becomes `SalePrice ?? NewPrice`) |

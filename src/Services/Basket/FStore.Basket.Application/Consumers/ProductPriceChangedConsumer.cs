@@ -41,7 +41,7 @@ public class ProductPriceChangedConsumer : IConsumer<ProductPriceChangedEvent>
       var item = cart.Items.FirstOrDefault(i => i.ProductId == evt.ProductId);
       if (item is null) continue;
 
-      item.Price = evt.NewPrice;
+      item.Price = evt.SalePrice ?? evt.NewPrice;
       await _repository.SaveBasketAsync(cart);
 
       _logger.LogInformation("Updated price in cart for user {UserId}", userId);
