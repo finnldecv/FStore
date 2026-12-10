@@ -18,8 +18,9 @@ FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app
 COPY --from=build /app/publish .
 
-ENV ASPNETCORE_URLS=http://+:8080
+ENV ASPNETCORE_URLS="http://127.0.0.1:8080;https://+:8443"
+ENV ASPNETCORE_Kestrel__Certificates__Default__Path=/https/identity.pfx
 ENV ASPNETCORE_ENVIRONMENT=Production
-EXPOSE 8080
+EXPOSE 8080 8443
 
 ENTRYPOINT ["dotnet", "FStore.Identity.Api.dll"]

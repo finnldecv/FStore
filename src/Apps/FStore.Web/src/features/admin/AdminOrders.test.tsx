@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
 import { AxiosError } from 'axios';
@@ -95,6 +95,34 @@ describe('AdminOrderListPage', () => {
     await waitFor(() => expect(getAdminOrders).toHaveBeenLastCalledWith('Paid', 1));
   });
 
+  it('disables Next while the next page is still loading', async () => {
+    let resolvePage2: (value: PagedOrders) => void = () => {};
+    const page2 = new Promise<PagedOrders>((resolve) => { resolvePage2 = resolve; });
+    vi.mocked(getAdminOrders)
+      .mockResolvedValueOnce(page([summary('aaaaaaaa-1', 'Paid')], { totalPages: 3, hasNextPage: true }))
+      .mockReturnValueOnce(page2);
+    wrap('/admin/orders');
+
+    await screen.findByText('aaaaaaaa');
+    const next = screen.getByRole('button', { name: 'Next' });
+    fireEvent.click(next);
+
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/admin/orders?page=2'));
+    await waitFor(() => expect(getAdminOrders).toHaveBeenLastCalledWith(undefined, 2));
+
+    fireEvent.click(next);
+
+    expect(screen.getByTestId('where')).toHaveTextContent('/admin/orders?page=2');
+    expect(getAdminOrders).toHaveBeenCalledTimes(2);
+
+    await act(async () => {
+      resolvePage2(page([summary('cccccccc-3', 'Paid')], {
+        pageNumber: 2, totalCount: 41, totalPages: 3, hasPreviousPage: true, hasNextPage: true,
+      }));
+    });
+    expect(await screen.findByText('cccccccc')).toBeInTheDocument();
+  });
+
   it('ignores an unknown status in the URL', async () => {
     vi.mocked(getAdminOrders).mockResolvedValue(page([]));
     wrap('/admin/orders?status=Nonsense');
@@ -165,6 +193,32 @@ describe('AdminOrderDetailPage', () => {
     expect(shipOrder).toHaveBeenCalledWith('aaaaaaaa-1111-2222-3333-444444444444');
 
     resolveShip(order('Shipped'));
+    expect(await screen.findByRole('button', { name: 'Mark delivered' })).toBeInTheDocument();
+  });
+
+  it('keeps the mutation pending until the order refresh finishes', async () => {
+    let resolveShip: (value: Order) => void = () => {};
+    let resolveRefresh: (value: Order) => void = () => {};
+    vi.mocked(shipOrder).mockReturnValue(new Promise((resolve) => { resolveShip = resolve; }));
+    vi.mocked(getOrderById)
+      .mockResolvedValueOnce(order('Paid'))
+      .mockReturnValueOnce(new Promise((resolve) => { resolveRefresh = resolve; }));
+    open();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Ship order' }));
+    await act(async () => {
+      resolveShip(order('Shipped'));
+    });
+    await waitFor(() => expect(getOrderById).toHaveBeenCalledTimes(2));
+
+    const busy = screen.getByRole('button', { name: 'Shipping...' });
+    expect(busy).toBeDisabled();
+    fireEvent.click(busy);
+    expect(shipOrder).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      resolveRefresh(order('Shipped'));
+    });
     expect(await screen.findByRole('button', { name: 'Mark delivered' })).toBeInTheDocument();
   });
 

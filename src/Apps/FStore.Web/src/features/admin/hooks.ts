@@ -27,13 +27,13 @@ const useFulfilment = (call: (id: string) => Promise<unknown>) => {
   const { userId } = useAuth();
 
   // Runs on success and on a 409 alike: either way the page must show what the server has now.
-  const refresh = (id: string) => {
-    queryClient.invalidateQueries({ queryKey: ['admin-orders', userId] });
-    queryClient.invalidateQueries({ queryKey: ['admin-order', userId, id] });
+  const refresh = (id: string) => Promise.all([
+    queryClient.invalidateQueries({ queryKey: ['admin-orders', userId] }),
+    queryClient.invalidateQueries({ queryKey: ['admin-order', userId, id] }),
     // The customer's own caches ("orders" and "order", namespaced per user).
-    queryClient.invalidateQueries({ queryKey: ['orders'] });
-    queryClient.invalidateQueries({ queryKey: ['order'] });
-  };
+    queryClient.invalidateQueries({ queryKey: ['orders'] }),
+    queryClient.invalidateQueries({ queryKey: ['order'] }),
+  ]);
 
   return useMutation({
     mutationFn: (id: string) => call(id),

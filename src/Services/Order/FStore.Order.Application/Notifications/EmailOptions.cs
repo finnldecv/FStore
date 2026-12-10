@@ -16,14 +16,16 @@ public sealed class EmailOptions
   public bool UseTls { get; set; } = true;
 
   public static bool IsValid(EmailOptions o)
-    => !o.Enabled
-       || (!string.IsNullOrWhiteSpace(o.Host)
-           && o.Port is >= 1 and <= 65535
-           && MailAddress.TryCreate(o.From, out _)
-           // A username needs a password, and the other way round.
-           && string.IsNullOrEmpty(o.Username) == string.IsNullOrEmpty(o.Password));
+    => (o.UseTls || (string.IsNullOrEmpty(o.Username) && string.IsNullOrEmpty(o.Password)))
+       && (!o.Enabled
+           || (!string.IsNullOrWhiteSpace(o.Host)
+               && o.Port is >= 1 and <= 65535
+               && MailAddress.TryCreate(o.From, out _)
+               // A username needs a password, and the other way round.
+               && string.IsNullOrEmpty(o.Username) == string.IsNullOrEmpty(o.Password)));
 
   public const string InvalidMessage =
     "Email:Host, a valid Email:Port (1-65535) and a valid Email:From address are required when Email:Enabled is true, " +
-    "and Email:Username and Email:Password must be set together.";
+    "Email:Username and Email:Password must be set together, and SMTP credentials require Email:UseTls=true " +
+    "(an external encrypted tunnel is not a substitute).";
 }

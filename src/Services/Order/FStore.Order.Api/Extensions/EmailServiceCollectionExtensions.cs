@@ -29,11 +29,14 @@ public static class EmailServiceCollectionExtensions
     {
       // Tests have no Identity. Everywhere else a missing address would only show up at the first email.
       if (!environment.IsEnvironment("Testing"))
-        throw new InvalidOperationException("Services:Identity:BaseUrl is required (for example http://identity-api:8080).");
+        throw new InvalidOperationException("Services:Identity:BaseUrl is required (for example https://identity.example.com:8443).");
       identityBaseUrl = "http://identity.invalid";
     }
     if (!Uri.TryCreate(identityBaseUrl, UriKind.Absolute, out var identityUri))
       throw new InvalidOperationException("Services:Identity:BaseUrl must be an absolute URL.");
+    if (identityUri.Scheme != Uri.UriSchemeHttps
+        && !(environment.IsEnvironment("Testing") && identityUri.Scheme == Uri.UriSchemeHttp))
+      throw new InvalidOperationException("Services:Identity:BaseUrl must use HTTPS outside Testing.");
 
     services.AddHttpClient<IUserDirectory, IdentityUserDirectory>(client =>
     {

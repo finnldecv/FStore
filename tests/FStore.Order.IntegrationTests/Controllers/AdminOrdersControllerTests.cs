@@ -120,10 +120,27 @@ public class AdminOrdersControllerTests : IClassFixture<OrderApiFactory>, IAsync
     var id = await Seed(Guid.NewGuid(), ToPaid);
     var a = _factory.CreateClientFor(Guid.NewGuid(), "Admin");
     var b = _factory.CreateClientFor(Guid.NewGuid(), "Admin");
+    using var gate = _factory.ShipSaveBarrier.ArmForTwoSaves();
 
-    var responses = await Task.WhenAll(
+    var responsesTask = Task.WhenAll(
       a.PostAsync($"/api/orders/{id}/ship", null), b.PostAsync($"/api/orders/{id}/ship", null));
+    var bothHandlersReachedSave = true;
+    try
+    {
+      await gate.BothArrived.WaitAsync(TimeSpan.FromSeconds(30));
+    }
+    catch (TimeoutException)
+    {
+      bothHandlersReachedSave = false;
+    }
+    finally
+    {
+      gate.Release();
+    }
 
+    var responses = await responsesTask.WaitAsync(TimeSpan.FromSeconds(30));
+
+    bothHandlersReachedSave.Should().BeTrue("both handlers must load Paid before either saves");
     responses.Select(r => r.StatusCode).Should()
       .BeEquivalentTo(new[] { HttpStatusCode.OK, HttpStatusCode.Conflict });
   }

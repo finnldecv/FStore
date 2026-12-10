@@ -28,12 +28,24 @@ public class GetOrdersQueryHandler : IRequestHandler<GetOrdersQuery, PagedResult
     }
 
     var total = await query.CountAsync(ct);
+    var offset = ((long)request.PageNumber - 1) * pageSize;
+
+    if (offset >= total)
+    {
+      return new PagedResult<OrderSummaryDto>
+      {
+        Items = new(),
+        TotalCount = total,
+        PageNumber = request.PageNumber,
+        PageSize = pageSize
+      };
+    }
 
     // Id breaks ties so paging is stable when several orders share a timestamp.
     var orders = await query
       .OrderByDescending(o => o.CreatedAt)
       .ThenByDescending(o => o.Id)
-      .Skip((request.PageNumber - 1) * pageSize)
+      .Skip((int)offset)
       .Take(pageSize)
       .Include(o => o.Items)
       .ToListAsync(ct);

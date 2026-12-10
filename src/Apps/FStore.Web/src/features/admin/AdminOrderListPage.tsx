@@ -12,7 +12,7 @@ export const AdminOrderListPage = () => {
   const status = ORDER_STATUSES.find((s) => s === params.get('status')) ?? '';
   const page = Math.max(1, Number(params.get('page')) || 1);
 
-  const { data, isLoading, error } = useAdminOrders({ status: status || undefined, page });
+  const { data, isLoading, error, isPlaceholderData } = useAdminOrders({ status: status || undefined, page });
 
   const update = (next: { status?: string; page?: number }) => {
     const p = new URLSearchParams(params);
@@ -90,7 +90,7 @@ export const AdminOrderListPage = () => {
         <Pagination className="justify-content-center mt-4">
           <Pagination.Prev disabled={!data.hasPreviousPage} onClick={() => update({ page: page - 1 })} />
           <Pagination.Item active>{data.pageNumber} / {data.totalPages}</Pagination.Item>
-          <Pagination.Next disabled={!data.hasNextPage} onClick={() => update({ page: page + 1 })} />
+          <Pagination.Next disabled={!data.hasNextPage || isPlaceholderData} onClick={() => update({ page: page + 1 })} />
         </Pagination>
       )}
     </div>

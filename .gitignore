@@ -53,6 +53,7 @@ coverage/
 # ─── Docker ──────────────────────────────────────────────
 # Keep docker-compose files tracked, ignore local overrides
 docker-compose.override.local.yml
+/certs/*.pfx
 
 # ─── OS Files ────────────────────────────────────────────
 .DS_Store

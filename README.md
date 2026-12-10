@@ -157,12 +157,14 @@ Every variable is documented in [`.env.example`](.env.example). Compose stops if
 | `CORS_ALLOWED_ORIGINS` | prod | Web origin(s) allowed to call the API, comma separated, no path (`https://app.example.com`). The gateway refuses to start in Production without it; the dev compose defaults to the localhost origins. The web and API origins must be same-site, or the refresh cookie is never sent. |
 | `TRUSTED_PROXY_NETWORK` | no | CIDR of the reverse proxy in front of the gateway (for example `172.16.0.0/12`), so `X-Forwarded-For` is trusted and each client gets its own rate-limit bucket. Leave empty when clients connect directly. |
 | `PUBLIC_API_ORIGIN` | no locally, **yes in production** | Origin the browser uses to call the gateway (default `http://localhost:5000`). Served to the page at run time as `/config.js` and added to the CSP `connect-src`. |
+| `IDENTITY_TLS_HOST` | yes | Identity's internal HTTPS host name, which must match the SAN in its TLS certificate. Compose uses it as a private network alias. |
+| `IDENTITY_TLS_CERT_FILE`, `IDENTITY_TLS_CERT_PASSWORD` | yes | Host path and password for Identity's PFX certificate. Keep both out of git; use a certificate trusted by the .NET runtime. |
 | `DATABASE_MIGRATE_ON_STARTUP` | no | Apply EF migrations when a service starts (default `true`). |
 | `SEED_DEMO_DATA` | no | `true` fills an **empty** catalogue with 4 categories and 20 demo products with images at start-up (dev compose only; Catalog refuses to start with it in Production and never touches an existing catalogue). |
 | `SEED_IMAGE_BASE_URL` | no | Where the seeded images are served from (default `http://localhost:5173/images/products`). |
 | `IMAGE_ORIGINS` | no, **set it in production** | Hosts product images may come from, as origins separated by spaces or commas (for example `https://images.example.com`). Catalog rejects other hosts when a product is saved, and the web CSP `img-src` allows only these. Empty means any host (`https:`). With the demo seed add the web origin (`http://localhost:5173`). |
 | `Email__Enabled` | no | Default `false`: order emails are only written to the order-api log. `true` sends them through SMTP. |
-| `Email__Host`, `Email__Port`, `Email__Username`, `Email__Password`, `Email__From`, `Email__UseTls` | when `Email__Enabled=true` | SMTP relay (port default `587`, TLS on) and the sender address. The service refuses to start if they are invalid. Set SPF and DKIM for the `From` domain. |
+| `Email__Host`, `Email__Port`, `Email__Username`, `Email__Password`, `Email__From`, `Email__UseTls` | when `Email__Enabled=true` | SMTP relay (port default `587`, TLS on) and the sender address. Authenticated SMTP requires `Email__UseTls=true`; external tunnels do not exempt it. Anonymous relays may disable TLS. Set SPF and DKIM for the `From` domain. |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | no | OTLP trace endpoint. Empty exports nothing. For the optional Seq container: `http://seq:5341/ingest/otlp`. |
 | `OTEL_EXPORTER_OTLP_PROTOCOL` | no | `http/protobuf` for Seq. |
 | `GHCR_OWNER` | production only | Lower-case GitHub owner of the `ghcr.io/<owner>/fstore-*` images. |

@@ -219,6 +219,21 @@ public class AdminOrderHandlerTests
   }
 
   [Fact]
+  public async Task GetOrdersReturnsEmptyPageWhenLargePageOffsetExceedsTotal()
+  {
+    using var db = InMemoryDbContextFactory.Create();
+    await Seed(db, OrderStatus.Paid);
+
+    var result = await new GetOrdersQueryHandler(db)
+      .Handle(new GetOrdersQuery(null, int.MaxValue, 2), default);
+
+    result.Items.Should().BeEmpty();
+    result.TotalCount.Should().Be(1);
+    result.PageNumber.Should().Be(int.MaxValue);
+    result.PageSize.Should().Be(2);
+  }
+
+  [Fact]
   public void GetOrdersValidatorRejectsAnUnknownStatusAndBadPaging()
   {
     var validator = new GetOrdersQueryValidator();

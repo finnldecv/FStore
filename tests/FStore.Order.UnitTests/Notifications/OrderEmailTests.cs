@@ -266,4 +266,36 @@ public class OrderEmailTests
     EmailOptions.IsValid(new EmailOptions { Enabled = true, Host = "h", Port = 25, From = "not an address" }).Should().BeFalse();
     EmailOptions.IsValid(new EmailOptions { Enabled = true, Host = "h", Port = 25, From = "shop@example.test", Username = "u" }).Should().BeFalse();
   }
+
+  [Fact]
+  public void CredentialsRequireTlsButAnonymousRelayCanDisableIt()
+  {
+    EmailOptions.IsValid(new EmailOptions
+    {
+      Enabled = true,
+      Host = "smtp.example.test",
+      Port = 25,
+      From = "shop@example.test",
+      UseTls = false
+    }).Should().BeTrue();
+
+    EmailOptions.IsValid(new EmailOptions
+    {
+      Enabled = true,
+      Host = "smtp.example.test",
+      Port = 587,
+      From = "shop@example.test",
+      Username = "user",
+      Password = "secret",
+      UseTls = false
+    }).Should().BeFalse();
+
+    EmailOptions.IsValid(new EmailOptions
+    {
+      Enabled = false,
+      Username = "user",
+      Password = "secret",
+      UseTls = false
+    }).Should().BeFalse();
+  }
 }
