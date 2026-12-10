@@ -123,6 +123,14 @@ services:
       Jwt__SigningKeyBase64: "${JWT_SECRET_KEY:?JWT_SECRET_KEY is required (base64, at least 32 bytes)}"
       Jwt__Issuer: "${JWT_ISSUER:-FStore.Identity}"
       Jwt__Audience: "${JWT_AUDIENCE:-FStore.Client}"
+      Services__Identity__BaseUrl: "http://identity-api:8080"
+      Email__Enabled: "${Email__Enabled:-false}"
+      Email__Host: "${Email__Host:-}"
+      Email__Port: "${Email__Port:-587}"
+      Email__Username: "${Email__Username:-}"
+      Email__Password: "${Email__Password:-}"
+      Email__From: "${Email__From:-}"
+      Email__UseTls: "${Email__UseTls:-true}"
     healthcheck: *api-healthcheck
     depends_on:
       catalogdb:

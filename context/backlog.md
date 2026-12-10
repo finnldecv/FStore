@@ -4,10 +4,8 @@ One prioritised list. It replaces the follow-ups that were scattered through the
 
 ## Next: Phase 7, storefront and admin features (`docs/project-plan.md`)
 
-1. Admin order management: list, ship, deliver (`MarkAsShipped` exists in the domain only, no endpoints).
-2. Show the cancellation reason: add `CancellationReason` to `OrderDto`.
-3. Order emails. (Gallery, low-stock, sort, sale price, 404 page and SEO tags: spec 11, done.)
-4. A real payment provider behind `IPaymentGateway`, and a refund path for cancelling a paid order (today: no refund).
+1. A real payment provider behind `IPaymentGateway`, and a refund path for cancelling a paid order (today: no refund). (Admin ship/deliver, the cancellation reason and order emails: spec 12, done; gallery, low-stock, sort, sale price, 404 page and SEO tags: spec 11, done.)
+2. Order emails: an SMTP relay for production (spec 12 Q6), `ShippedAt` / `DeliveredAt` timestamps for the customer, a tracking number, and exactly-once sending if a provider offers an idempotency key.
 
 ## Reliability and operations
 

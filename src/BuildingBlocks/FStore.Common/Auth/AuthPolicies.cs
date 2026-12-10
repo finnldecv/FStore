@@ -8,4 +8,8 @@ public static class AuthPolicies
 
   public const string AdminRole = "Admin";
   public const string CustomerRole = "Customer";
+
+  /// <summary>Held only by service-to-service tokens (<see cref="IServiceTokenProvider"/>), never by a user.</summary>
+  public const string ServiceRole = "Service";
+  public const string ServiceOnly = "ServiceOnly";
 }

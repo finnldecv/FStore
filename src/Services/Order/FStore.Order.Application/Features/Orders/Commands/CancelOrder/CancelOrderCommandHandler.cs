@@ -1,5 +1,6 @@
 using FStore.Common.Exceptions;
 using FStore.Order.Domain.Enums;
+using FStore.Order.Domain.Exceptions;
 using FStore.Order.Infrastructure.Data;
 using FStore.EventBus;
 using FStore.EventBus.Events;
@@ -34,7 +35,16 @@ public class CancelOrderCommandHandler : IRequestHandler<CancelOrderCommand, boo
         // Idempotent: a redelivered or repeated cancel is a no-op.
         if (order.Status == OrderStatus.Cancelled) return true;
 
-        order.MarkAsCancelled(request.Reason);
+        try
+        {
+            order.MarkAsCancelled(request.Reason);
+        }
+        catch (InvalidOrderTransitionException ex)
+        {
+            // Shipped and delivered orders cannot be cancelled: a 409, not a 500.
+            throw new ConflictException(ex.Message);
+        }
+
         await _db.SaveChangesAsync(ct);
 
         await _eventBus.PublishAsync(new OrderCancelledEvent

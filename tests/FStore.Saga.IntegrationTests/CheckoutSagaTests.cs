@@ -27,6 +27,25 @@ public class CheckoutSagaTests : IAsyncLifetime
     (await _saga.Harness.Consumed.Any<OrderConfirmedEvent>(x => x.Context.Message.TotalAmount == 30m)).Should().BeTrue();
     (await _saga.Harness.Consumed.Any<PaymentProcessedEvent>(x => x.Context.Message.IsSuccessful)).Should().BeTrue();
     (await _saga.Harness.Published.Any<OrderCancelledEvent>()).Should().BeFalse();
+
+    // One "confirmed" email for the paid order, and nothing else.
+    await SagaFixture.PollAsync(() => Task.FromResult(_saga.Emails.Sent.Count >= 1));
+    await Task.Delay(300);
+    _saga.Emails.Sent.Should().ContainSingle().Which.Subject.Should().Contain("is confirmed");
+  }
+
+  [Fact]
+  public async Task ABrokenMailRelayNeverChangesOrBlocksTheOrder()
+  {
+    _saga.Emails.Fail = true;
+    var productId = await _saga.SeedProductAsync(stock: 10);
+
+    await _saga.PublishCheckoutAsync(Guid.NewGuid(), Guid.NewGuid(), productId, quantity: 3, unitPrice: 10m);
+
+    await _saga.WaitForOrderStatusAsync(OrderStatus.Paid);
+    await SagaFixture.PollAsync(() => Task.FromResult(_saga.Emails.Attempts >= 1));
+    _saga.Emails.Sent.Should().BeEmpty();
+    (await _saga.StockOfAsync(productId)).Should().Be(7);
   }
 
   [Fact]
@@ -62,6 +81,13 @@ public class CheckoutSagaTests : IAsyncLifetime
     var cart = await _saga.Baskets.GetBasketAsync(userId);
     cart.Should().NotBeNull();
     cart!.Items.Should().ContainSingle(i => i.ProductId == productId && i.Quantity == 2);
+
+    // The customer is told once that the order was cancelled, with the reason, and never that it was paid.
+    await SagaFixture.PollAsync(() => Task.FromResult(_saga.Emails.Sent.Count >= 1));
+    await Task.Delay(300);
+    var email = _saga.Emails.Sent.Should().ContainSingle().Subject;
+    email.Subject.Should().Contain("was cancelled");
+    email.TextBody.Should().Contain("Reason:");
   }
 
   [Fact]

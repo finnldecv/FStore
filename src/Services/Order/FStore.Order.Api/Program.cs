@@ -4,6 +4,7 @@ using FStore.Common.Observability;
 using FStore.Common.Auth;
 using FStore.Common.Middleware;
 using FStore.EventBus;
+using FStore.Order.Api.Extensions;
 using FStore.Order.Application;
 using FStore.Order.Infrastructure;
 using FStore.Order.Infrastructure.Data;
@@ -23,6 +24,7 @@ builder.Services.AddFStoreJwtAuth(builder.Configuration);
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddScoped<IEventBus, MassTransitEventBus>();
+builder.Services.AddOrderEmail(builder.Configuration, builder.Environment);
 
 builder.Services.AddFStoreMessaging(
   builder.Configuration,

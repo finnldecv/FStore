@@ -65,7 +65,12 @@ export const OrderHistoryPage = () => {
                     {order.id.split('-')[0]}...
                   </td>
                   <td>{new Date(order.createdAt).toLocaleDateString()}</td>
-                  <td><OrderStatusBadge status={order.status} /></td>
+                  <td>
+                    <OrderStatusBadge status={order.status} />
+                    {order.status === 'Cancelled' && order.cancellationReason && (
+                      <div className="small text-muted mt-1">{order.cancellationReason}</div>
+                    )}
+                  </td>
                   <td className="fw-bold">${order.totalAmount.toFixed(2)}</td>
                   <td className="text-end">
                     <Link to={`/orders/${order.id}`} className="btn btn-sm btn-secondary">

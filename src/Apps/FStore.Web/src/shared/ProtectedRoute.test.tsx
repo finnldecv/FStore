@@ -23,6 +23,7 @@ const renderAt = (path: string) =>
         </Route>
         <Route element={<AdminRoute />}>
           <Route path="/admin/products" element={<div>admin page</div>} />
+          <Route path="/admin/orders" element={<div>admin orders page</div>} />
         </Route>
       </Routes>
     </MemoryRouter>,
@@ -70,5 +71,16 @@ describe('route guards', () => {
     expect(screen.getByRole('status')).toBeInTheDocument();
     expect(screen.queryByText(/login page/)).not.toBeInTheDocument();
     expect(screen.queryByText('orders page')).not.toBeInTheDocument();
+  });
+
+  it('keeps a customer out of /admin/orders and lets an admin in', () => {
+    auth.userId = 'u1';
+    const customer = renderAt('/admin/orders');
+    expect(screen.getByText('home')).toBeInTheDocument();
+    customer.unmount();
+
+    auth.isAdmin = true;
+    renderAt('/admin/orders');
+    expect(screen.getByText('admin orders page')).toBeInTheDocument();
   });
 });

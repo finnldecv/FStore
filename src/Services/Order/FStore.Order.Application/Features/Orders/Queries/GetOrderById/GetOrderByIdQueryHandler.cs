@@ -25,15 +25,6 @@ public class GetOrderByIdQueryHandler : IRequestHandler<GetOrderByIdQuery, Order
     if (!request.Requester.CanAccess(order.UserId))
       throw new NotFoundException("Order", request.Id);
 
-    return new OrderDto(
-        order.Id,
-        order.UserId,
-        order.Status.ToString(),
-        order.TotalAmount,
-        order.ShippingAddress,
-        order.Notes,
-        order.CreatedAt,
-        order.Items.Select(i => new OrderItemDto(
-            i.ProductId, i.ProductName, i.UnitPrice, i.Quantity, i.LineTotal)).ToList());
+    return order.ToDto();
   }
 }

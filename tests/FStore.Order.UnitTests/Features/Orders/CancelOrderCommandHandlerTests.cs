@@ -62,7 +62,7 @@ public class CancelOrderCommandHandlerTests
     }
 
     [Fact]
-    public async Task HandleWithShippedOrderThrowsInvalidOperationException()
+    public async Task HandleWithShippedOrderThrowsConflict()
     {
         using var db = InMemoryDbContextFactory.Create();
         var order = new OrderEntity { UserId = Guid.NewGuid(), ShippingAddress = "X" };
@@ -79,7 +79,7 @@ public class CancelOrderCommandHandlerTests
             new CancelOrderCommand(order.Id, "reason"),
             CancellationToken.None);
 
-        await act.Should().ThrowAsync<InvalidOperationException>()
+        await act.Should().ThrowAsync<FStore.Common.Exceptions.ConflictException>()
             .WithMessage("*Shipped*");
     }
 

@@ -99,11 +99,21 @@
 6. Order status changes only through domain methods on `OrderEntity`. The allowed transitions:
    - `Pending` → `StockReserved` → `Paid` → `Shipped` → `Delivered`;
    - `Confirmed` (int 1) is a legacy value no longer set by the saga: existing rows are treated as `Paid` and can still ship;
+   - an admin moves an order forward with `POST /api/orders/{id}/ship` (`Paid` to `Shipped`) and `/deliver` (`Shipped` to `Delivered`). A transition the state machine does not allow is `InvalidOrderTransitionException` in the domain and a 409 from the handler, never a 500; a repeat is a 409 too. `OrderEntity.Status` is an EF concurrency token, so two admins acting at once get one success and one 409, and one event;
    - `Cancelled` is reachable from any status before `Shipped` (system: stock failure from `Pending`, payment decline from `StockReserved`; user: any status before `Shipped`);
    - the enum is stored as an int and is never renumbered (`StockReserved` = 5, `Paid` = 6).
 7. No secrets, keys or passwords in source control. Config without a required secret fails fast at startup.
 8. Error responses are ProblemDetails and never include stack traces or exception chains.
 9. Request handlers do not wait on the saga. Checkout returns `202`/`200` straight away, and the status is read from Order.
+
+## Order fulfilment and emails (spec 12)
+
+- **Events:** `OrderShippedEvent` and `OrderDeliveredEvent` (`OrderId`, `UserId`, `OccurredAt`, additive) are published by the Ship and Deliver handlers through the outbox, before the `SaveChanges` that commits the status.
+- **Notification consumers** live in the Order service (`Consumers/Email`), each on its own queue (`order-order-paid-email`, `order-order-shipped-email`, `order-order-delivered-email`, `order-order-cancelled-email`), separate from the saga consumers. "Paid" listens to `PaymentProcessedEvent` (successful only) and waits, through the shared retry policy, until the saga has saved `Paid`; the others listen to the order events. A broken mail server fills their `_error` queues and never changes an order.
+- **Sending:** `OrderEmailNotifier` loads the order, asks Identity for the address (`IUserDirectory`, typed client, 3 s timeout), builds a plain-text and HTML message (`OrderEmailTemplates`, user text HTML-encoded) and calls `IEmailSender`. `SmtpEmailSender` is used when `Email:Enabled` is true, `LoggingEmailSender` otherwise (default, also in tests). An unknown user is skipped with a warning; Identity being down is retried.
+- **At-least-once:** `EmailLog` (`OrderId`, `Kind`, unique) is written after the relay accepts a message and suppresses later redeliveries. SMTP and SQL cannot commit together, so a failure between "relay accepted" and the row (or two overlapping deliveries) can send a duplicate. That window is accepted.
+- **Service-to-service auth:** Identity's `GET /api/internal/users/{id}/contact` accepts only the `Service` role (policy `ServiceOnly`). Order calls it with a two-minute token from `IServiceTokenProvider` (`FStore.Common`), signed with the shared JWT key, so there is no extra secret. Identity only issues Customer and Admin roles, so no user token can reach it. It is routed through the gateway like the rest of Identity but needs that token.
+- `Orders.UpdatedAt` is stored (migration `AddOrderUpdatedAt`; it was ignored by the model before), and `EmailLogs` is its own migration (`AddEmailLog`).
 
 ## Launch hardening (spec 10)
 

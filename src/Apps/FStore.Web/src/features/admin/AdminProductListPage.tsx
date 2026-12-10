@@ -6,6 +6,7 @@ import { getCategories, getProducts } from "../../api/catalog";
 import { http } from "../../api/client";
 
 import { usePageTitle } from '../../shared/usePageTitle';
+import { AdminNav } from './AdminNav';
 
 export const AdminProductListPage = () => {
   usePageTitle('Manage products');
@@ -50,6 +51,8 @@ export const AdminProductListPage = () => {
           <i className="fa-solid fa-plus" aria-hidden="true"></i> Add New Product
         </Link>
       </div>
+
+      <AdminNav />
 
       <div className="table-panel"><Table hover responsive className="mb-0 align-middle">
         <thead>

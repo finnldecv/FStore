@@ -94,6 +94,24 @@ sequenceDiagram
     end
 ```
 
+### Order lifecycle and emails
+
+```mermaid
+stateDiagram-v2
+    [*] --> Pending
+    Pending --> StockReserved: stock reserved
+    Pending --> Cancelled: stock failure
+    StockReserved --> Paid: payment approved
+    StockReserved --> Cancelled: payment declined
+    Paid --> Shipped: admin ships
+    Shipped --> Delivered: admin marks delivered
+    Pending --> Cancelled: customer cancels
+    StockReserved --> Cancelled: customer cancels
+    Paid --> Cancelled: customer cancels (no refund yet)
+```
+
+An admin lists orders (filter by status), ships a `Paid` order and marks a `Shipped` order delivered from `/admin/orders`. A wrong or repeated step is a 409. The customer gets an email when the order is paid, shipped, delivered or cancelled (the cancellation email carries the reason). The emails are driven by events and use their own queues, so a broken mail server never changes an order. Delivery is at-least-once: a rare duplicate is possible.
+
 All consumers are idempotent, so a redelivered message never double-reserves, double-charges or double-restores.
 
 ## 🔐 Authentication and Sessions
@@ -143,6 +161,8 @@ Every variable is documented in [`.env.example`](.env.example). Compose stops if
 | `SEED_DEMO_DATA` | no | `true` fills an **empty** catalogue with 4 categories and 20 demo products with images at start-up (dev compose only; Catalog refuses to start with it in Production and never touches an existing catalogue). |
 | `SEED_IMAGE_BASE_URL` | no | Where the seeded images are served from (default `http://localhost:5173/images/products`). |
 | `IMAGE_ORIGINS` | no, **set it in production** | Hosts product images may come from, as origins separated by spaces or commas (for example `https://images.example.com`). Catalog rejects other hosts when a product is saved, and the web CSP `img-src` allows only these. Empty means any host (`https:`). With the demo seed add the web origin (`http://localhost:5173`). |
+| `Email__Enabled` | no | Default `false`: order emails are only written to the order-api log. `true` sends them through SMTP. |
+| `Email__Host`, `Email__Port`, `Email__Username`, `Email__Password`, `Email__From`, `Email__UseTls` | when `Email__Enabled=true` | SMTP relay (port default `587`, TLS on) and the sender address. The service refuses to start if they are invalid. Set SPF and DKIM for the `From` domain. |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | no | OTLP trace endpoint. Empty exports nothing. For the optional Seq container: `http://seq:5341/ingest/otlp`. |
 | `OTEL_EXPORTER_OTLP_PROTOCOL` | no | `http/protobuf` for Seq. |
 | `GHCR_OWNER` | production only | Lower-case GitHub owner of the `ghcr.io/<owner>/fstore-*` images. |

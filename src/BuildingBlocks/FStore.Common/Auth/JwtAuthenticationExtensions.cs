@@ -51,6 +51,11 @@ public static class JwtAuthenticationExtensions
         policy.RequireAuthenticatedUser();
         policy.RequireRole(AuthPolicies.AdminRole);
       });
+      options.AddPolicy(AuthPolicies.ServiceOnly, policy =>
+      {
+        policy.RequireAuthenticatedUser();
+        policy.RequireRole(AuthPolicies.ServiceRole);
+      });
       options.AddPolicy(AuthPolicies.CustomerOrAdmin, policy =>
       {
         policy.RequireAuthenticatedUser();
@@ -58,6 +63,7 @@ public static class JwtAuthenticationExtensions
       });
     });
 
+    services.AddSingleton<IServiceTokenProvider, ServiceTokenProvider>();
     services.AddHttpContextAccessor();
     services.AddScoped<ICurrentUser, HttpContextCurrentUser>();
 

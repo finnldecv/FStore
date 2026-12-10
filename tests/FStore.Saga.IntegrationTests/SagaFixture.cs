@@ -9,6 +9,8 @@ using FStore.EventBus;
 using FStore.EventBus.Events;
 using FStore.Order.Application;
 using FStore.Order.Application.Consumers;
+using FStore.Order.Application.Consumers.Email;
+using FStore.Order.Application.Notifications;
 using FStore.Order.Domain.Enums;
 using FStore.Order.Infrastructure.Data;
 using FStore.Payment.Application.Consumers;
@@ -33,6 +35,7 @@ public sealed class SagaFixture : IAsyncDisposable
   private readonly ServiceProvider _provider;
   public ITestHarness Harness { get; }
   public FakeBasketRepository Baskets { get; } = new();
+  public RecordingEmailSender Emails { get; } = new();
 
   public SagaFixture()
   {
@@ -49,8 +52,15 @@ public sealed class SagaFixture : IAsyncDisposable
     services.AddSingleton<IBasketRepository>(Baskets);
     services.AddScoped<IEventBus, MassTransitEventBus>();
 
+    // The email consumers run next to the saga consumers. Their sender records instead of sending.
+    services.AddSingleton<IEmailSender>(Emails);
+    services.AddSingleton<IUserDirectory, FakeUserDirectory>();
+    services.AddScoped<OrderEmailNotifier>();
+
     services.AddMassTransitTestHarness(x =>
     {
+      // The production retry policy: the paid email may need a retry while the saga saves Paid.
+      x.AddConfigureEndpointsCallback((_, _, cfg) => cfg.UseMessageRetry(MassTransitExtensions.DefaultRetry));
       x.AddConsumer<BasketCheckoutConsumer>();
       x.AddConsumer<StockReservedConsumer>();
       x.AddConsumer<StockReservationFailedConsumer>();
@@ -59,6 +69,10 @@ public sealed class SagaFixture : IAsyncDisposable
         .Endpoint(e => e.Name = "catalog-order-created");
       x.AddConsumer<FStore.Basket.Application.Consumers.OrderCreatedConsumer>()
         .Endpoint(e => e.Name = "basket-order-created");
+      x.AddConsumer<OrderPaidEmailConsumer>();
+      x.AddConsumer<OrderShippedEmailConsumer>();
+      x.AddConsumer<OrderDeliveredEmailConsumer>();
+      x.AddConsumer<OrderCancelledEmailConsumer>();
       x.AddConsumer<OrderConfirmedConsumer>();
       // Catalog and Basket both consume OrderCancelledEvent: each needs its own queue.
       x.AddConsumer<FStore.Catalog.Application.Consumers.OrderCancelledConsumer>()
@@ -226,4 +240,31 @@ public sealed class FakeBasketRepository : IBasketRepository
       return Task.FromResult(true);
     }
   }
+}
+
+
+public sealed class RecordingEmailSender : IEmailSender
+{
+  private readonly System.Collections.Concurrent.ConcurrentQueue<EmailMessage> _sent = new();
+
+  public IReadOnlyCollection<EmailMessage> Sent => _sent.ToArray();
+
+  /// <summary>When set, every send throws, like a mail relay that is down.</summary>
+  public bool Fail { get; set; }
+  public int Attempts => _attempts;
+  private int _attempts;
+
+  public Task SendAsync(EmailMessage message, CancellationToken ct = default)
+  {
+    Interlocked.Increment(ref _attempts);
+    if (Fail) throw new InvalidOperationException("mail relay down");
+    _sent.Enqueue(message);
+    return Task.CompletedTask;
+  }
+}
+
+public sealed class FakeUserDirectory : IUserDirectory
+{
+  public Task<UserContact?> GetContactAsync(Guid userId, CancellationToken ct = default)
+    => Task.FromResult<UserContact?>(new UserContact($"{userId:N}@example.test", "Test Customer"));
 }

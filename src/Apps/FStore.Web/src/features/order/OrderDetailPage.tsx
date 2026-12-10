@@ -60,6 +60,9 @@ export const OrderDetailPage = () => {
         <OrderStatusBadge status={order.status} className="fs-6 align-self-start" />
       </div>
       {cancelError && <Alert variant="danger">{cancelError}</Alert>}
+      {order.status === 'Cancelled' && order.cancellationReason && (
+        <Alert variant="secondary">Reason for cancellation: {order.cancellationReason}</Alert>
+      )}
 
       <Row>
         <Col lg={8}>

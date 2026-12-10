@@ -13,7 +13,8 @@ public class OrderConfiguration : IEntityTypeConfiguration<OrderEntity>
 
     builder.Property(o => o.UserId).IsRequired();
     builder.HasIndex(o => o.CheckoutId).IsUnique().HasFilter("[CheckoutId] IS NOT NULL");
-    builder.Property(o => o.Status).HasConversion<int>().IsRequired();
+    // Concurrency token: two admins shipping the same order at once (or a ship racing a cancel) cannot both win.
+    builder.Property(o => o.Status).HasConversion<int>().IsRequired().IsConcurrencyToken();
     builder.Property(o => o.ShippingAddress).IsRequired().HasMaxLength(500);
     builder.Property(o => o.Notes).HasMaxLength(2000);
     builder.Property(o => o.CancellationReason).HasMaxLength(500);
@@ -24,6 +25,6 @@ public class OrderConfiguration : IEntityTypeConfiguration<OrderEntity>
       .OnDelete(DeleteBehavior.Cascade);
 
     builder.Ignore(o => o.TotalAmount);
-    builder.Ignore(o => o.UpdatedAt);
+    builder.Property(o => o.UpdatedAt);
   }
 }

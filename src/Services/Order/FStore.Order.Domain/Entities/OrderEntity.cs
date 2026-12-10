@@ -1,5 +1,6 @@
 using FStore.Order.Domain.Common;
 using FStore.Order.Domain.Enums;
+using FStore.Order.Domain.Exceptions;
 
 namespace FStore.Order.Domain.Entities;
 
@@ -46,7 +47,7 @@ public class OrderEntity : BaseEntity
   {
     if (Status != OrderStatus.Pending)
     {
-      throw new InvalidOperationException(
+      throw new InvalidOrderTransitionException(
         $"Cannot reserve stock for an order in status {Status}."
       );
     }
@@ -59,7 +60,7 @@ public class OrderEntity : BaseEntity
   {
     if (Status != OrderStatus.StockReserved)
     {
-      throw new InvalidOperationException(
+      throw new InvalidOrderTransitionException(
         $"Cannot mark an order in status {Status} as paid."
       );
     }
@@ -72,12 +73,12 @@ public class OrderEntity : BaseEntity
   {
     if (Status == OrderStatus.Cancelled)
     {
-      throw new InvalidOperationException("Order is already cancelled.");
+      throw new InvalidOrderTransitionException("Order is already cancelled.");
     }
 
     if (Status == OrderStatus.Shipped || Status == OrderStatus.Delivered)
     {
-      throw new InvalidOperationException(
+      throw new InvalidOrderTransitionException(
         $"Cannot cancel an order that has been {Status}");
     }
 
@@ -90,7 +91,7 @@ public class OrderEntity : BaseEntity
   {
     if (Status != OrderStatus.Paid && Status != OrderStatus.Confirmed)
     {
-      throw new InvalidOperationException(
+      throw new InvalidOrderTransitionException(
         $"Cannot ship an order in status {Status}"
       );
     }
@@ -103,7 +104,7 @@ public class OrderEntity : BaseEntity
   {
     if (Status != OrderStatus.Shipped)
     {
-      throw new InvalidOperationException(
+      throw new InvalidOrderTransitionException(
         $"Cannot deliver an order in status {Status}"
       );
     }

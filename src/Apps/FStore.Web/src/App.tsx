@@ -13,6 +13,8 @@ import { LoginPage } from './features/auth/LoginPage';
 import { RegisterPage } from './features/auth/RegisterPage';
 import { AdminProductListPage } from './features/admin/AdminProductListPage';
 import { ProductFormPage } from './features/admin/ProductFormPage';
+import { AdminOrderListPage } from './features/admin/AdminOrderListPage';
+import { AdminOrderDetailPage } from './features/admin/AdminOrderDetailPage';
 
 function App() {
   return (
@@ -33,6 +35,8 @@ function App() {
           <Route path="/admin/products" element={<AdminProductListPage />} />
           <Route path="/admin/products/create" element={<ProductFormPage />} />
           <Route path="/admin/products/edit/:id" element={<ProductFormPage />} />
+          <Route path="/admin/orders" element={<AdminOrderListPage />} />
+          <Route path="/admin/orders/:id" element={<AdminOrderDetailPage />} />
         </Route>
         <Route path="*" element={<NotFoundPage />} />
       </Routes>

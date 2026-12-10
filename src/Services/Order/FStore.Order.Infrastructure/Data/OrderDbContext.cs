@@ -10,6 +10,7 @@ public class OrderDbContext : DbContext
 
   public DbSet<OrderEntity> Orders => Set<OrderEntity>();
   public DbSet<OrderItem> OrderItems => Set<OrderItem>();
+  public DbSet<EmailLog> EmailLogs => Set<EmailLog>();
 
   protected override void OnModelCreating(ModelBuilder modelBuilder)
   {

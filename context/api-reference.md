@@ -40,7 +40,12 @@ Policies: **anonymous**, **Authenticated** (any valid token), **AdminOnly** (`ro
 | --- | --- | --- |
 | `GET /mine` | | The caller's orders. |
 | `GET /{id}` | | `200`, or `404` for someone else's order (an Admin may read any). |
-| `DELETE /{id}` | `{reason}` | `204`, or `404` for someone else's order. Allowed until `Shipped`; a paid order is cancelled without a refund. |
+| `DELETE /{id}` | `{reason}` | `204`, or `404` for someone else's order. Allowed until `Shipped` (`409` after); a paid order is cancelled without a refund. |
+| `GET /?status=&page=&pageSize=` | | **Admin only** (`403` for a customer). Paged `OrderSummaryDto` (`id`, `userId`, `status`, `totalAmount`, `itemCount`, `createdAt`), newest first; `pageSize` is capped at 50; an unknown `status` is `400`. The `Paid` filter also lists legacy `Confirmed`. |
+| `POST /{id}/ship` | | **Admin only.** `Paid` (or legacy `Confirmed`) to `Shipped`: `200` with the order, `404`, or `409` (any other status, including a repeat). |
+| `POST /{id}/deliver` | | **Admin only.** `Shipped` to `Delivered`: `200`, `404`, or `409`. |
+
+`OrderDto` also carries `cancellationReason` (set only when cancelled) and `updatedAt` (when the status last changed, null if never).
 
 Statuses: `Pending`, `StockReserved`, `Paid`, `Confirmed` (legacy, treated as paid), `Shipped`, `Delivered`, `Cancelled`.
 
@@ -53,6 +58,13 @@ Statuses: `Pending`, `StockReserved`, `Paid`, `Confirmed` (legacy, treated as pa
 | `StockReservedEvent` | Catalog | Order (`StockReserved`, then publishes `OrderConfirmedEvent`) |
 | `StockReservationFailedEvent` | Catalog | Order (cancels) |
 | `OrderConfirmedEvent` | Order | Payment (charges) |
-| `PaymentProcessedEvent` | Payment | Order (`Paid` or cancel) |
-| `OrderCancelledEvent` (with items) | Order | Catalog (releases stock), Basket (restores the cart) |
+| `PaymentProcessedEvent` | Payment | Order (`Paid` or cancel), Order's email consumer (a successful payment) |
+| `OrderCancelledEvent` (with items) | Order | Catalog (releases stock), Basket (restores the cart), Order's email consumer |
+| `OrderShippedEvent`, `OrderDeliveredEvent` (`OrderId`, `UserId`, `OccurredAt`) | Order (admin action) | Order's email consumers |
 | `ProductPriceChangedEvent` (`OldPrice`, `NewPrice`, additive `SalePrice?`), `ProductDeletedEvent` | Catalog | Basket (drops the cached product; cart line price becomes `SalePrice ?? NewPrice`) |
+
+## Identity internal (`/identity/api/internal`, role `Service` only)
+
+| Method and path | Response |
+| --- | --- |
+| `GET /users/{id}/contact` | `{id, email, displayName}`, or `404`. Only a service token is accepted: customers and admins get `403`, no token `401`. Called by Order for order emails. |

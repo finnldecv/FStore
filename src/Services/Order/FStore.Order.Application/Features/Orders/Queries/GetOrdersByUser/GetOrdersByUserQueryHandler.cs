@@ -14,21 +14,13 @@ public class GetOrdersByUserQueryHandler
 
   public async Task<List<OrderDto>> Handle(GetOrdersByUserQuery request, CancellationToken ct)
   {
-    return await _db.Orders
+    var orders = await _db.Orders
         .AsNoTracking()
         .Where(o => o.UserId == request.UserId)
         .Include(o => o.Items)
         .OrderByDescending(o => o.CreatedAt)
-        .Select(o => new OrderDto(
-            o.Id,
-            o.UserId,
-            o.Status.ToString(),
-            o.TotalAmount,
-            o.ShippingAddress,
-            o.Notes,
-            o.CreatedAt,
-            o.Items.Select(i => new OrderItemDto(
-                i.ProductId, i.ProductName, i.UnitPrice, i.Quantity, i.LineTotal)).ToList()))
         .ToListAsync(ct);
+
+    return orders.Select(o => o.ToDto()).ToList();
   }
 }

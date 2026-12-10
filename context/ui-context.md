@@ -66,6 +66,12 @@ Shared building blocks go in `src/shared/`: `Layout`, `Header`, and the `Protect
 - While `AuthContext` is doing the silent refresh (`isLoading`) a spinner is shown and nothing redirects, so a reload on `/orders` stays on `/orders`.
 - The order detail page shows `Cancel Order` (after a confirm) only for `Pending`, `StockReserved`, `Paid` and `Confirmed` (`features/order/orderRules.ts`). Status badges come from `features/order/orderStatus.tsx`.
 
+### Admin orders (spec 12)
+
+- `AdminNav` (chips Products / Orders) tops the admin pages. `/admin/orders` (`AdminOrderListPage`): status chips (All plus the six statuses; the filter and page live in the URL as `?status=&page=`), a table (order, customer, date, items, total, `OrderStatusBadge`, Open) and pagination. `/admin/orders/:id` (`AdminOrderDetailPage`): items, customer, dates, address, notes, the cancellation reason, and one primary button in the summary card: **Ship order** for `Paid` / `Confirmed`, **Mark delivered** for `Shipped`, none otherwise. The button is disabled while the request runs and one click sends one request. A 409 shows the server message in an alert and the order reloads.
+- Hooks are in `features/admin/hooks.ts` (`useAdminOrders`, `useAdminOrder`, `useShipOrder`, `useDeliverOrder`); keys are `['admin-orders', userId, ...]` and `['admin-order', userId, id]`. A mutation also invalidates the customer keys `['orders']` and `['order']`.
+- A customer sees "Reason for cancellation: ..." on a cancelled order's detail page and the reason under the badge in the order history.
+
 ## Layout Patterns
 
 - **Gallery (product detail):** `ProductGallery` shows one large 4:3 image and, with more than one image, a strip of 72px thumbnail buttons (`aria-label="Show image N of M"`, `aria-pressed`, keyboard focusable, focus ring). The main image's `alt` is the name plus "(image N of M)". A broken image falls back to the placeholder per image. Add to cart is disabled at stock 0.

@@ -1,6 +1,10 @@
 using FStore.Common.Auth;
 using FStore.Order.Application.Features.Orders;
 using FStore.Order.Application.Features.Orders.Commands.CancelOrder;
+using FStore.Order.Application.Features.Orders.Commands.DeliverOrder;
+using FStore.Order.Application.Features.Orders.Commands.ShipOrder;
+using FStore.Order.Application.Features.Orders.Queries.GetOrders;
+using FStore.Order.Domain.Enums;
 using FStore.Order.Application.Features.Orders.Queries.GetOrderById;
 using FStore.Order.Application.Features.Orders.Queries.GetOrdersByUser;
 using MediatR;
@@ -23,6 +27,25 @@ public class OrdersController : ControllerBase
     _mediator = mediator;
     _currentUser = currentUser;
   }
+
+  /// <summary>Admin: every order, newest first. <c>status</c> filters, <c>pageSize</c> is capped at 50.</summary>
+  [HttpGet]
+  [Authorize(Policy = AuthPolicies.AdminOnly)]
+  public async Task<IActionResult> GetAll(
+    [FromQuery] OrderStatus? status, [FromQuery] int page = 1, [FromQuery] int pageSize = 20)
+    => Ok(await _mediator.Send(new GetOrdersQuery(status, page, pageSize)));
+
+  /// <summary>Admin: Paid -> Shipped. 409 when the order is in any other status.</summary>
+  [HttpPost("{id:guid}/ship")]
+  [Authorize(Policy = AuthPolicies.AdminOnly)]
+  public async Task<IActionResult> Ship(Guid id)
+    => Ok(await _mediator.Send(new ShipOrderCommand(id, _currentUser.UserId)));
+
+  /// <summary>Admin: Shipped -> Delivered. 409 when the order is in any other status.</summary>
+  [HttpPost("{id:guid}/deliver")]
+  [Authorize(Policy = AuthPolicies.AdminOnly)]
+  public async Task<IActionResult> Deliver(Guid id)
+    => Ok(await _mediator.Send(new DeliverOrderCommand(id, _currentUser.UserId)));
 
   [HttpGet("{id:guid}")]
   public async Task<IActionResult> GetById(Guid id)

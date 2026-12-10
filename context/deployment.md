@@ -65,6 +65,14 @@ Restore check: restore the files into a throw-away compose project, start it, an
 
 A checkout attempt (`basket:checkout:{userId}` in Redis) stays `InFlight` until Order confirms an order for it. If the event never reaches Order (a message in an `_error` queue, or lost), the user sees "previous checkout is still being confirmed" for a changed cart. Check the Order database for the attempt's `CheckoutId` (`SELECT * FROM Orders WHERE CheckoutId = '...'`) and the `_error` queues. If no order can ever exist, remove the key: `redis-cli DEL basket:checkout:<userId>`.
 
+## Order emails
+
+- Variables in `.env`: `Email__Enabled` (default `false`: messages are only written to the order-api log), `Email__Host`, `Email__Port` (587), `Email__Username`, `Email__Password`, `Email__From`, `Email__UseTls` (true). Compose passes them to `order-api` only. When `Email__Enabled=true` the service refuses to start without a host, a valid port and a valid `From` address, or with a username but no password.
+- Order reaches Identity at `Services__Identity__BaseUrl` (set in both compose files to `http://identity-api:8080`) with a short-lived service token signed with the JWT key, so rotating `JWT_SECRET_KEY` needs nothing else.
+- **SPF and DKIM:** publish both for the domain in `Email__From` with your mail provider, or the messages land in spam. Send one test order to your own address before announcing it.
+- Delivery is at-least-once: a rare duplicate email is possible when the relay accepts a message but the service fails before it records it.
+- Messages in `order-order-*-email_error` mean the relay or Identity was unavailable for all five attempts. Fix the cause, then move them back (see "Failed messages"). The orders are unaffected. A message for a user without an address is skipped, not queued.
+
 ## Failed messages
 
 See the README section "Failed messages". The **Move messages** tab needs the shovel plugin: `rabbitmq-plugins enable rabbitmq_shovel rabbitmq_shovel_management`.
@@ -78,3 +86,4 @@ See the README section "Failed messages". The **Move messages** tab needs the sh
 - [ ] Set the GitHub repository variable `PUBLIC_API_ORIGIN` before the first push to `master`.
 - [ ] Set `CORS_ALLOWED_ORIGINS`, `PUBLIC_API_ORIGIN`, `TRUSTED_PROXY_NETWORK` and `IMAGE_ORIGINS` in the production `.env`.
 - [ ] Check for duplicate `PaymentRecords.OrderId` before the unique-index migration: `SELECT OrderId, COUNT(*) FROM PaymentRecords GROUP BY OrderId HAVING COUNT(*) > 1`.
+- [ ] **Order emails (optional, spec 12):** choose an SMTP relay, set the `Email__*` variables and `Email__Enabled=true` in the production `.env`, set up SPF and DKIM, and send one test order to your own address. Until then the messages are only logged. Also back up the Order database before the migrations `AddOrderUpdatedAt` and `AddEmailLog` reach it.

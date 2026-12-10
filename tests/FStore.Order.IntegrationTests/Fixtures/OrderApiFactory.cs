@@ -21,6 +21,7 @@ public class OrderApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 
     private Respawner? _respawner;
 
+
     public async Task InitializeAsync() => await _dbContainer.StartAsync();
 
     public new async Task DisposeAsync()
@@ -74,6 +75,8 @@ public class OrderApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     {
         if (_respawner is null)
         {
+            // Starting the host runs the migrations. Respawn must see the tables, or it would reset nothing.
+            _ = Services;
             using var conn = new SqlConnection(_dbContainer.GetConnectionString());
             await conn.OpenAsync();
             _respawner = await Respawner.CreateAsync(conn, new RespawnerOptions
@@ -83,8 +86,20 @@ public class OrderApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
             });
         }
 
-        using var connection = new SqlConnection(_dbContainer.GetConnectionString());
-        await connection.OpenAsync();
-        await _respawner.ResetAsync(connection);
+        // The outbox delivery service polls in the background and can deadlock with the reset (SQL error 1205).
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                using var connection = new SqlConnection(_dbContainer.GetConnectionString());
+                await connection.OpenAsync();
+                await _respawner.ResetAsync(connection);
+                return;
+            }
+            catch (SqlException ex) when (ex.Number == 1205 && attempt < 5)
+            {
+                await Task.Delay(100 * attempt);
+            }
+        }
     }
 }

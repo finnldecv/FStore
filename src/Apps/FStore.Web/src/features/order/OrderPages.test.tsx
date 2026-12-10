@@ -82,6 +82,17 @@ describe('OrderHistoryPage', () => {
     expect(await cls('Cancelled')).toContain('bg-danger');
   });
 
+  it('shows the cancellation reason under a cancelled order only', async () => {
+    vi.mocked(getMyOrders).mockResolvedValue([
+      order({ id: 'a-1', status: 'Cancelled', cancellationReason: 'payment declined' }),
+      order({ id: 'b-1', status: 'Paid', cancellationReason: null }),
+    ]);
+    wrap(<OrderHistoryPage />);
+
+    expect(await screen.findByText('payment declined')).toBeInTheDocument();
+    expect(screen.getAllByText(/declined/)).toHaveLength(1);
+  });
+
   it('shows the empty state', async () => {
     vi.mocked(getMyOrders).mockResolvedValue([]);
     wrap(<OrderHistoryPage />);
@@ -143,6 +154,19 @@ describe('OrderDetailPage', () => {
       await waitFor(() => expect(cancelOrder).toHaveBeenCalledWith('o1', 'Cancelled by customer'));
       expect(confirm).toHaveBeenCalledTimes(2);
     });
+  });
+
+  it('shows why a cancelled order was cancelled, and only for cancelled orders', async () => {
+    vi.mocked(getOrderById).mockResolvedValue(order({ status: 'Cancelled', cancellationReason: 'payment declined' }));
+    renderDetail();
+    expect(await screen.findByText(/Reason for cancellation: payment declined/)).toBeInTheDocument();
+  });
+
+  it('shows no reason for an order that is not cancelled', async () => {
+    vi.mocked(getOrderById).mockResolvedValue(order({ status: 'Paid', cancellationReason: 'stale' }));
+    renderDetail();
+    await screen.findByText('Laptop');
+    expect(screen.queryByText(/Reason for cancellation/)).not.toBeInTheDocument();
   });
 
   it('shows not found on error', async () => {
