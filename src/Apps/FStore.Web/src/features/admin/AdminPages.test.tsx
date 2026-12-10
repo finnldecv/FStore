@@ -138,6 +138,20 @@ describe('ProductFormPage', () => {
     expect(http.post).not.toHaveBeenCalled();
   });
 
+  it('rejects a sale price with more than two decimals and accepts two', async () => {
+    vi.mocked(http.post).mockResolvedValue({});
+    renderCreate();
+    await fill({ price: '100' });
+    fireEvent.change(screen.getByLabelText(/Sale price/), { target: { value: '80.001' } });
+    submit();
+    expect(await screen.findByText('Sale price can have at most 2 decimal places.')).toBeInTheDocument();
+    expect(http.post).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText(/Sale price/), { target: { value: '80.50' } });
+    submit();
+    await waitFor(() => expect(http.post).toHaveBeenCalled());
+  });
+
   it('rejects an additional image that is not an http URL', async () => {
     renderCreate();
     await fill({});

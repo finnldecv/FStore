@@ -24,6 +24,19 @@ public class ProductSaleAndImagesTests
   }
 
   [Fact]
+  public void SetSalePriceAcceptsTwoDecimalsAndRejectsThree()
+  {
+    var product = NewProduct(1m);
+
+    product.SetSalePrice(0.80m);
+    product.SalePrice.Should().Be(0.80m);
+
+    var act = () => product.SetSalePrice(0.801m);
+    act.Should().Throw<ArgumentException>();
+    product.SalePrice.Should().Be(0.80m);
+  }
+
+  [Fact]
   public void SetSalePriceStoresValueAndEffectivePriceUsesIt()
   {
     var product = NewProduct();
@@ -32,6 +45,27 @@ public class ProductSaleAndImagesTests
 
     product.SalePrice.Should().Be(80m);
     product.EffectivePrice.Should().Be(80m);
+  }
+
+  [Fact]
+  public void SetSalePriceRejectsMoreThanTwoDecimalPlaces()
+  {
+    var product = NewProduct(1m);
+
+    var act = () => product.SetSalePrice(0.801m);
+
+    act.Should().Throw<ArgumentException>();
+    product.SalePrice.Should().BeNull();
+  }
+
+  [Fact]
+  public void SetSalePriceAcceptsTwoDecimalPlacesBelowTheRegularPrice()
+  {
+    var product = NewProduct(1m);
+
+    product.SetSalePrice(0.80m);
+
+    product.SalePrice.Should().Be(0.80m);
   }
 
   [Fact]

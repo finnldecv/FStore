@@ -143,6 +143,39 @@ public class SaleAndSortTests
   }
 
   [Fact]
+  public void CreateAndUpdateValidatorsRejectExcessSalePricePrecisionButAcceptEightyCents()
+  {
+    var createValidator = new CreateProductValidator(NoLimit);
+    var updateValidator = new UpdateProductValidator(NoLimit);
+    var create = new CreateProductCommand("N", "D", 1m, 1, Cat, null, 0.80m);
+    var update = new UpdateProductCommand(Guid.NewGuid(), "N", "D", 1m, 1, Cat, null, 0.80m);
+
+    createValidator.Validate(create).IsValid.Should().BeTrue();
+    updateValidator.Validate(update).IsValid.Should().BeTrue();
+    createValidator.Validate(create with { SalePrice = 0.801m }).IsValid.Should().BeFalse();
+    updateValidator.Validate(update with { SalePrice = 0.801m }).IsValid.Should().BeFalse();
+  }
+
+  [Theory]
+  [InlineData("0.80", true)]
+  [InlineData("0.801", false)]
+  public void SalePriceAllowsAtMostTwoDecimals(string saleText, bool valid)
+  {
+    var sale = decimal.Parse(saleText, System.Globalization.CultureInfo.InvariantCulture);
+    var create = new CreateProductValidator(NoLimit)
+      .Validate(new CreateProductCommand("N", "D", 1m, 1, Cat, null, sale));
+    var update = new UpdateProductValidator(NoLimit)
+      .Validate(new UpdateProductCommand(Guid.NewGuid(), "N", "D", 1m, 1, Cat, null, sale));
+
+    create.IsValid.Should().Be(valid);
+    update.IsValid.Should().Be(valid);
+    if (!valid)
+    {
+      create.Errors.Should().ContainSingle().Which.ErrorMessage.Should().Contain("two decimal places");
+    }
+  }
+
+  [Fact]
   public void AdditionalImagesAreLimitedAndChecked()
   {
     var v = new CreateProductValidator(Options.Create(new ProductImageOptions { AllowedOrigins = "https://i.test" }));

@@ -37,8 +37,6 @@ public class UpdateProductCommandHandler : IRequestHandler<UpdateProductCommand,
     product.ImageUrl = string.IsNullOrWhiteSpace(request.ImageUrl) ? null : request.ImageUrl.Trim();
     product.UpdatedAt = DateTime.UtcNow;
 
-    await _context.SaveChangesAsync(ct);
-
     if (oldPrice != request.Price || oldEffective != product.EffectivePrice)
     {
       await _eventBus.PublishAsync(new ProductPriceChangedEvent
@@ -50,6 +48,8 @@ public class UpdateProductCommandHandler : IRequestHandler<UpdateProductCommand,
         SalePrice = product.SalePrice
       }, ct);
     }
+
+    await _context.SaveChangesAsync(ct);
     return true;
   }
 }

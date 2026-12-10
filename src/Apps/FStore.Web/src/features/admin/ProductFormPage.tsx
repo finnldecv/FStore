@@ -37,6 +37,7 @@ const validateProduct = (p: ProductFormValues) => {
   if (!(Number(p.stockQuantity) >= 0)) return 'Stock cannot be negative.';
   if (p.salePrice.trim()) {
     const sale = Number(p.salePrice);
+    if (!/^\d+(\.\d{1,2})?$/.test(p.salePrice.trim()) && sale > 0) return 'Sale price can have at most 2 decimal places.';
     if (!(sale > 0)) return 'Sale price must be greater than 0.';
     if (!(sale < Number(p.price))) return 'Sale price must be below the regular price.';
   }

@@ -42,11 +42,21 @@ public class UpdateProductCommandHandlerTests
     await db.SaveChangesAsync();
 
     var eventBus = Substitute.For<IEventBus>();
+    eventBus.PublishAsync(Arg.Any<ProductPriceChangedEvent>(), Arg.Any<CancellationToken>())
+      .Returns(_ =>
+      {
+        db.ChangeTracker.HasChanges().Should().BeTrue();
+        return Task.CompletedTask;
+      });
     var handler = new UpdateProductCommandHandler(db, eventBus);
 
     await handler.Handle(new UpdateProductCommand(
       product.Id, "Laptop", "Gaming", 1500m, 5, product.CategoryId),
         CancellationToken.None);
+
+    db.ChangeTracker.Clear();
+    var saved = db.Products.Single(p => p.Id == product.Id);
+    saved.Price.Amount.Should().Be(1500m);
 
     await eventBus.Received(1).PublishAsync(
       Arg.Is<ProductPriceChangedEvent>(e =>

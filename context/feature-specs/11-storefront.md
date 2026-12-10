@@ -38,7 +38,7 @@ The storefront works end to end, but the customer-facing pages are thin:
 ## 3. Target Design
 
 ```text
-Product (Catalog)    + SalePrice : decimal?     (null = not on sale; must be < Price when set)
+Product (Catalog)    + SalePrice : decimal?     (null = not on sale; > 0, < Price, at most 2 decimal places)
                      + AdditionalImageUrls      (0..4 extra URLs; ImageUrl stays the primary image)
 
 GET /api/products    + ?sortBy=newest|name|priceAsc|priceDesc   (default: newest)
@@ -53,13 +53,13 @@ Frontend             /products/:id gallery + "Only N left"   |   list sort contr
 ### 4.1 Catalog data model (own migration unit)
 
 - `Product.SalePrice` (`Money?` or `decimal?`, same currency as `Price`), and `Product.AdditionalImageUrls` stored as a separate `ProductImages` table (`ProductId`, `Url`, `SortOrder`) so the list is queryable and bounded. Owned collection, not JSON, to keep the SQL Server provider simple.
-- Domain rules: `SalePrice > 0` and `SalePrice < Price`; at most 4 additional images; when `Price` changes to a value at or below `SalePrice`, the sale price is cleared.
+- Domain rules: `SalePrice > 0`, `SalePrice < Price`, and no more than 2 fractional digits (matching `decimal(18,2)`); at most 4 additional images; when `Price` changes to a value at or below `SalePrice`, the sale price is cleared.
 - One EF migration that adds the column and the table. No data backfill. Existing rows get `SalePrice = null` and no extra images.
 - `CreatedAt` already exists on `BaseEntity`. If it does not, the same migration adds it (check in U1).
 
 ### 4.2 Catalog application and API
 
-- `CreateProductCommand` and `UpdateProductCommand` accept `SalePrice` and `AdditionalImageUrls`. Validators: URLs use the same rule as `ImageUrl` (absolute `https`, max length, host in the allow-list where one is configured); sale price rule from 4.1.
+- `CreateProductCommand` and `UpdateProductCommand` accept `SalePrice` and `AdditionalImageUrls`. Validators: URLs use the same rule as `ImageUrl` (absolute `https`, max length, host in the allow-list where one is configured); reject sale prices with more than 2 fractional digits before the positive and below-regular-price checks, matching the domain rule from 4.1.
 - `GetProductsQuery` gains `SortBy` (enum, default `Newest`). The handler applies the order before paging, with `Id` as the tie-breaker so paging is stable. An unknown value is a validation error (400).
 - Sort by price uses the **effective price** (`SalePrice ?? Price`), so a sale item sorts where the shopper sees it.
 - `ProductDto` additions are additive and optional (`SalePrice`, `ImageUrls`, `CreatedAt`). `ImageUrl` stays and keeps its meaning (primary image).
@@ -132,8 +132,8 @@ U1 to U3 are backend, U4 to U7 are frontend. Each unit touches one boundary.
 ## 9. Tests and Verification
 
 **Unit / integration**
-- **Catalog domain (U1):** sale price must be positive and below price; setting a price at or below the sale price clears the sale; a fifth extra image is rejected.
-- **Catalog application (U2):** each `SortBy` value orders correctly (including equal prices, and sale vs regular prices); paging is stable across pages; an unknown sort is 400; create and update persist the sale price and images; invalid URLs and a sale price at or above the price are rejected; `ProductDto` carries `ImageUrls` with the primary first.
+- **Catalog domain (U1):** sale price must be positive, below price and have at most two fractional digits (`0.80` is valid for regular price `1.00`); `0.801` is rejected; setting a price at or below the sale price clears the sale; a fifth extra image is rejected.
+- **Catalog application (U2):** each `SortBy` value orders correctly (including equal prices, and sale vs regular prices); paging is stable across pages; an unknown sort is 400; create and update persist the sale price and images; both validators reject `0.801` and accept `0.80` for regular price `1.00`; invalid URLs and a sale price at or above the price are rejected; `ProductDto` carries `ImageUrls` with the primary first.
 - **Basket (U3):** adding a sale product uses the sale price; a sale ending between add and checkout is re-priced at checkout.
 - **Frontend (U4 to U7):**
   - gallery switches the main image, a broken image shows the placeholder;

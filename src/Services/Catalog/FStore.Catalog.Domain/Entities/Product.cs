@@ -41,9 +41,14 @@ public class Product : BaseEntity
     UpdatedAt = DateTime.UtcNow;
   }
 
-  /// <summary>Sets or (with null) clears the sale price. It must be positive and below the regular price.</summary>
+  /// <summary>Sets or (with null) clears the sale price. It must be positive, below the regular price and have at most two decimal places.</summary>
   public void SetSalePrice(decimal? salePrice)
   {
+    if (salePrice is { } value && value != decimal.Round(value, 2))
+    {
+      throw new ArgumentException("Sale price must have no more than two decimal places", nameof(salePrice));
+    }
+
     if (salePrice is not null)
     {
       if (salePrice <= 0)

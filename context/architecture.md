@@ -35,7 +35,7 @@
 ## Storage Model
 
 - **SQL Server, one database per service**:
-  - `FStore_Catalog`: products (with an optional `ImageUrl`, an http(s) URL up to 2048 characters, validated in the commands; no upload), categories and stock, with a `rowversion` concurrency token, an optional `SalePrice` (`decimal(18,2)`, positive and below `Price`; cleared when the price drops to or below it), up to 4 extra gallery images in `ProductImages` (`ProductId`, `Url`, `SortOrder`; `ImageUrl` stays the primary image), and `StockReservations` (`OrderId`, `ProductId`, `Quantity`, `Status` Reserved/Released; unique on `(OrderId, ProductId)`), which records exactly what was reserved per order;
+  - `FStore_Catalog`: products (with an optional `ImageUrl`, an http(s) URL up to 2048 characters, validated in the commands; no upload), categories and stock, with a `rowversion` concurrency token, an optional `SalePrice` (`decimal(18,2)`, positive, below `Price`, and limited to two fractional digits; cleared when the price drops to or below it), up to 4 extra gallery images in `ProductImages` (`ProductId`, `Url`, `SortOrder`; `ImageUrl` stays the primary image), and `StockReservations` (`OrderId`, `ProductId`, `Quantity`, `Status` Reserved/Released; unique on `(OrderId, ProductId)`), which records exactly what was reserved per order;
   - `FStore_Order`: orders, order items and status, with a unique `CheckoutId`;
   - `FStore_Payment`: payment records, with a unique `OrderId`;
   - `FStore_Identity`: users, roles, hashed refresh tokens and data-protection keys.

@@ -76,7 +76,7 @@ Frontend          /admin/orders (list + filter)   /admin/orders/:id (detail + ac
 
 - `IEmailSender` (`SendAsync(EmailMessage, CancellationToken)`) with two implementations: `SmtpEmailSender` (typed options `Email:{Host, Port, Username, Password, From, UseTls}`, `.Validate(...).ValidateOnStart()`) and `LoggingEmailSender` (writes the message to the log, used when `Email:Enabled` is false and always in `Testing` and Development by default).
 - A consumer per event (`OrderPaid`, `OrderShipped`, `OrderDelivered`, `OrderCancelled`) builds a plain-text and HTML message from a small set of embedded templates. The message lists the order id, items and total, and for a cancellation the reason.
-- Idempotency: an `EmailLog` table (`OrderId`, `Kind`, unique together) is written in the same unit of work as the send decision, so a redelivered event does not send twice (Q6).
+- Delivery guarantee: use SMTP with at-least-once delivery; do not claim exactly-once sending. After the relay accepts a message, record completion in `EmailLog` (`OrderId`, `Kind`, unique together) so later redeliveries are suppressed. If the relay accepts the message but the consumer fails before that record commits or the message is acknowledged, or duplicate deliveries overlap before completion is recorded, a retry/concurrent consumer can send a duplicate. This duplicate window is accepted; the unique key does not make SMTP and SQL atomic.
 - Failure handling: an SMTP failure is retried by MassTransit's retry policy. After retries the message goes to `_error` and the order is unaffected, because the email consumers are separate from the saga consumers and use their own endpoints.
 - The recipient address is not in any current event (Q4). Default: the Identity service exposes an internal lookup, and the notification consumer calls it with a typed client and a short timeout. If the address cannot be found, the email is skipped and logged, not retried forever.
 - Secrets (`Email__Password`) come from `.env` only. `.env.example` lists the placeholders and `Email__Enabled` defaults to `false`.
@@ -98,7 +98,7 @@ Frontend          /admin/orders (list + filter)   /admin/orders/:id (detail + ac
 | D3 | Shipped and delivered events go through the outbox | A saved status and its event cannot disagree (spec 04) |
 | D4 | Emails are driven by events, not called from handlers | The saga stays unaware of email. A broken mail server cannot cancel or stall an order |
 | D5 | `IEmailSender` with a logging default | Development and tests need no SMTP server, and swapping a provider is one class |
-| D6 | `EmailLog` unique key (`OrderId`, `Kind`) | Redelivery cannot send a second confirmation |
+| D6 | SMTP email delivery is at-least-once; `EmailLog` unique key (`OrderId`, `Kind`) suppresses redeliveries after completion is recorded | SMTP acceptance and the SQL log cannot be committed atomically, so a retry after acceptance but before the log/ack completes can send a duplicate |
 | D7 | Role check in the service, plus the gateway's `Authenticated` | Matches spec 02. The gateway split is optional (Q5) |
 
 ## 6. Open Questions
@@ -117,7 +117,7 @@ Frontend          /admin/orders (list + filter)   /admin/orders/:id (detail + ac
 | U1 | Order domain and application: ship and deliver commands, `GetOrdersQuery`, 409 mapping, `OrderDto` fields, tests | Order tests pass (section 9). A bad transition throws `ConflictException`, not a 500 |
 | U2 | Order API: the three endpoints with role checks, tests | Order tests pass. Customer gets 403 on all three, admin 200, wrong state 409 |
 | U3 | `FStore.EventBus`: `OrderShippedEvent`, `OrderDeliveredEvent`, and publish them through the outbox from U1's handlers | Build passes, existing events untouched. Handler tests assert the event is published once |
-| U4 | Emails: `IEmailSender`, SMTP and logging senders, options, `EmailLog` (**EF migration, own unit**), consumers, templates, tests | Tests pass. A redelivered event sends once, and a failing sender does not change the order status |
+| U4 | Emails: `IEmailSender`, SMTP and logging senders, options, `EmailLog` (**EF migration, own unit**), consumers, templates, tests | Tests pass. A committed `EmailLog` suppresses later redeliveries; the SMTP-accepted-before-log/ack failure window and its duplicate risk are tested/documented, and a failing sender does not change the order status |
 | U5 | Gateway: only if Q5 says to split the route | Gateway tests pass. Customer is rejected at the gateway for the admin paths |
 | U6 | Frontend: admin order list and detail, hooks, nav link, routes, tests | Frontend lint, test and build pass. Buttons follow the order status |
 | U7 | Frontend: show `CancellationReason` on customer order pages, tests | Frontend lint, test and build pass |
@@ -140,7 +140,8 @@ U5 is skipped if Q5 keeps the default. U4's migration is its own unit inside U4,
 - **Events (U3):** one `OrderShippedEvent` per ship, one `OrderDeliveredEvent` per deliver, none on a 409.
 - **Emails (U4):**
   - each event produces one message with the right subject, order id, total and, for a cancellation, the reason;
-  - the same event delivered twice sends one message (`EmailLog`);
+  - a redelivery after the successful send and `EmailLog` commit is suppressed;
+  - if SMTP accepts a message but the consumer fails before `EmailLog` commits or the event is acknowledged, redelivery may send a duplicate (the documented at-least-once window);
   - a sender that throws is retried and then faulted without touching the order;
   - an unknown recipient skips the email and logs a warning;
   - `Email` options reject an empty host or an invalid port when enabled.
@@ -155,7 +156,7 @@ U5 is skipped if Q5 keeps the default. U4's migration is its own unit inside U4,
 5. Click "Mark delivered". The customer's order page shows `Delivered` after a refresh. The log shows the shipped and delivered messages, one each.
 6. Check out the Pro Squat Rack (declined): the order ends `Cancelled`, stock is restored, the cart is repopulated, the customer page shows the reason, and one "cancelled" message is logged.
 7. As a customer, call `POST /api/orders/{id}/ship` through the gateway: 403.
-8. With a real SMTP relay (Manual step 2), one order sends the expected messages to your address.
+8. With a real SMTP relay (Manual step 2), one order sends the expected messages to your address; this verifies the nominal flow, not exactly-once delivery.
 9. `git grep` finds no secrets in the tree (no SMTP password in any tracked file).
 
 ## 10. Docs to update when done
@@ -176,7 +177,7 @@ U5 is skipped if Q5 keeps the default. U4's migration is its own unit inside U4,
 - [ ] Every end-to-end scenario in section 9 passes.
 - [ ] Only an admin can list orders, ship and deliver. Invalid and repeated transitions return 409, never 500.
 - [ ] Every status change publishes its event exactly once, through the outbox.
-- [ ] A customer sees the new status and the cancellation reason, and gets one email per event even when events are redelivered.
+- [ ] A customer sees the new status and cancellation reason. Email delivery is at-least-once: completed `EmailLog` entries suppress later redeliveries, while a retry in the documented SMTP-accepted-before-log/ack window may duplicate a message.
 - [ ] A broken or missing mail server never changes or blocks an order.
 - [ ] Event changes are additive, EF migrations are in their own units, and no applied migration was edited.
 - [ ] No NuGet or npm version changed, and `package-lock.json` and `.env` are untouched. No secret is committed.

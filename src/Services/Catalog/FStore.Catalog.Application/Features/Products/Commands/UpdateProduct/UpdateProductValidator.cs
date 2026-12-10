@@ -14,9 +14,14 @@ public class UpdateProductValidator : AbstractValidator<UpdateProductCommand>
     RuleFor(x => x.StockQuantity).GreaterThanOrEqualTo(0);
     RuleFor(x => x.ImageUrl).MustBeValidImageUrl(imageOptions.Value);
     RuleFor(x => x.SalePrice)
-      .GreaterThan(0).When(x => x.SalePrice.HasValue)
-      .LessThan(x => x.Price).When(x => x.SalePrice.HasValue)
-      .WithMessage("Sale price must be below the regular price.");
+      .Must(salePrice => !salePrice.HasValue || salePrice.Value == decimal.Round(salePrice.Value, 2))
+      .WithMessage("Sale price must have no more than two decimal places.");
+    RuleFor(x => x.SalePrice)
+      .Cascade(CascadeMode.Stop)
+      .GreaterThan(0)
+      .LessThan(x => x.Price)
+        .WithMessage("Sale price must be below the regular price.")
+      .When(x => x.SalePrice.HasValue);
     RuleFor(x => x.AdditionalImageUrls)
       .Must(l => l is null || l.Count <= Product.MaxAdditionalImages)
       .WithMessage($"A product can have at most {Product.MaxAdditionalImages} additional images.");

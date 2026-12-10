@@ -202,6 +202,18 @@ public class ProductsControllerTests : IClassFixture<CatalogApiFactory>, IAsyncL
   }
 
   [Fact]
+  public async Task SalePriceWithThreeDecimalsIsBadRequestAndTwoIsCreated()
+  {
+    var categoryId = await NewCategoryAsync();
+    (await _client.PostAsJsonAsync("/api/products",
+        new CreateProductCommand("Boot", "X", 1m, 4, categoryId, null, 0.801m)))
+      .StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    (await _client.PostAsJsonAsync("/api/products",
+        new CreateProductCommand("Boot", "X", 1m, 4, categoryId, null, 0.80m)))
+      .StatusCode.Should().Be(HttpStatusCode.Created);
+  }
+
+  [Fact]
   public async Task SortByOrdersByEffectivePriceAndPagesStably()
   {
     var categoryId = await NewCategoryAsync();
