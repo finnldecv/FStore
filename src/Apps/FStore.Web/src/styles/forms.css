@@ -21,6 +21,8 @@ textarea.form-control { min-height: 96px; }
 }
 .input-group > .form-control:not(:first-child) { border-top-left-radius: 0; border-bottom-left-radius: 0; }
 .input-group > .form-control:focus { position: relative; z-index: 3; }
+.form-check-input { border-color: var(--text-muted); }
+.form-check-input:disabled { border-color: var(--border-default); }
 .form-check-input:checked { background-color: var(--ink); border-color: var(--ink); }
 
 /* rc-slider */

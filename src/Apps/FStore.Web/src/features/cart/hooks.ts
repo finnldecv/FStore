@@ -9,6 +9,10 @@ export const useBasket = () => {
     queryKey: ['basket', userId],
     queryFn: () => getBasket(),
     enabled: !!userId,
+    // The basket also changes on the server (stock saga, deleted products, restored carts),
+    // so it is re-read whenever the cart page opens instead of trusting the 60 s default.
+    staleTime: 0,
+    refetchOnMount: 'always',
   });
 };
 

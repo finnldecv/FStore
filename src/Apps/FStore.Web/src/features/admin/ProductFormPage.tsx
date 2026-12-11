@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Form, Button, Card, Row, Col, Alert, Spinner } from 'react-bootstrap';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -101,6 +101,12 @@ const ProductForm = ({ id, existingProduct }: { id?: string; existingProduct?: P
     };
   });
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const errorRef = useRef<HTMLDivElement>(null);
+
+  // The form is long: bring a validation or server error (for example a 403) into view.
+  useEffect(() => {
+    if (errorMsg) errorRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+  }, [errorMsg]);
 
   const { data: categories } = useQuery({
     queryKey: ['categories'],
@@ -159,7 +165,7 @@ const ProductForm = ({ id, existingProduct }: { id?: string; existingProduct?: P
         <Card.Body className="p-4">
           <h2 className="mb-4">{isEditMode ? 'Edit Product' : 'Create New Product'}</h2>
 
-          {errorMsg && <Alert variant="danger">{errorMsg}</Alert>}
+          {errorMsg && <Alert ref={errorRef} variant="danger" role="alert">{errorMsg}</Alert>}
 
           <Form onSubmit={handleSubmit}>
             <Row>

@@ -132,7 +132,7 @@ export const AdminUsersPage = () => {
       {data && data.items.length > 0 && (
         <Card>
           <Card.Body className="p-0">
-            <Table hover responsive className="mb-0 align-middle">
+            <Table hover className="mb-0 align-middle table-stack">
               <thead>
                 <tr>
                   <th>Name</th>
@@ -148,18 +148,20 @@ export const AdminUsersPage = () => {
                   const self = isSelf(user);
                   return (
                     <tr key={user.id}>
-                      <td>{user.displayName}{self && <span className="text-muted"> (you)</span>}</td>
-                      <td>{user.email}</td>
-                      <td>
-                        {user.roles.map((r) => (
-                          <Badge key={r} bg={r === 'Admin' ? 'dark' : 'secondary'} className="me-1">{r}</Badge>
-                        ))}
+                      <td data-label="Name"><span>{user.displayName}{self && <span className="text-muted"> (you)</span>}</span></td>
+                      <td data-label="Email">{user.email}</td>
+                      <td data-label="Roles">
+                        <span className="d-inline-flex flex-wrap gap-1 justify-content-end">
+                          {user.roles.map((r) => (
+                            <Badge key={r} bg={r === 'Admin' ? 'dark' : 'secondary'}>{r}</Badge>
+                          ))}
+                        </span>
                       </td>
-                      <td>
+                      <td data-label="Status">
                         {user.isLocked ? <Badge bg="danger">Locked</Badge> : <Badge bg="success">Active</Badge>}
                       </td>
-                      <td>{new Date(user.createdAt).toLocaleDateString()}</td>
-                      <td className="text-nowrap">
+                      <td data-label="Created">{new Date(user.createdAt).toLocaleDateString()}</td>
+                      <td data-label="" className="text-nowrap">
                         <Button
                           size="sm"
                           variant="secondary"

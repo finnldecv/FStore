@@ -91,6 +91,17 @@ describe('ProductFormPage', () => {
     expect(http.post).not.toHaveBeenCalled();
   });
 
+  it('scrolls a form error into view, since the form is long', async () => {
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    renderCreate();
+    await fill({ name: '   ' });
+    submit();
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Product name is required.');
+    expect(scrollIntoView).toHaveBeenCalled();
+  });
+
   it('rejects a price of 0', async () => {
     renderCreate();
     await fill({ price: '0' });

@@ -69,6 +69,15 @@ describe('AdminUsersPage list', () => {
     expect(getUsers).toHaveBeenCalledWith({ search: undefined, role: undefined, page: 1 });
   });
 
+  it('labels every cell so the table can stack into cards on small screens', async () => {
+    wrap();
+    const table = await screen.findByRole('table');
+    expect(table).toHaveClass('table-stack');
+    const row = within(table).getByText('u1@x.test').closest('tr')!;
+    const labels = Array.from(row.querySelectorAll('td')).map((td) => td.getAttribute('data-label'));
+    expect(labels).toEqual(['Name', 'Email', 'Roles', 'Status', 'Created', '']);
+  });
+
   it('shows the empty state', async () => {
     vi.mocked(getUsers).mockResolvedValue(page([], { totalPages: 0 }));
     wrap();

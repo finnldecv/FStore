@@ -74,3 +74,14 @@
 /* ── Sort control and 404 ── */
 .sort-select { max-width: 220px; }
 .not-found-code { font-size: var(--fs-display); line-height: var(--lh-display); font-weight: 700; }
+
+/* Tables with data-label cells become stacked cards below lg, so no column is hidden off-screen. */
+@media (max-width: 991.98px) {
+  .table-stack thead { display: none; }
+  .table-stack, .table-stack tbody { display: block; }
+  .table-stack tr { display: block; padding: .75rem 1rem; border-bottom: 1px solid var(--border-default); }
+  .table-stack tr:last-child { border-bottom: 0; }
+  .table-stack td { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .25rem 0; border: 0; text-align: right; }
+  .table-stack td::before { content: attr(data-label); flex: 0 0 auto; font-size: var(--fs-small); font-weight: 600; color: var(--text-muted); text-align: left; text-transform: uppercase; letter-spacing: .04em; }
+  .table-stack td[data-label=""]::before { content: none; }
+}
