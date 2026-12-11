@@ -16,6 +16,8 @@ export const LoginPage = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { login } = useAuth();
+  // A page can send the user here with a short reason, e.g. after their own roles changed.
+  const notice = (location.state as { message?: unknown } | null)?.message;
 
   const handleSubmit = async (e: React.SyntheticEvent) => {
     e.preventDefault();
@@ -35,6 +37,7 @@ export const LoginPage = () => {
       <Card className="auth-card">
         <Card.Body className="p-4">
           <h2 className="text-center mb-4">Login</h2>
+          {typeof notice === 'string' && notice && <Alert variant="info">{notice}</Alert>}
           {error && <Alert variant="danger">{error}</Alert>}
           <Form onSubmit={handleSubmit}>
             <Form.Group className="mb-3" controlId="email">

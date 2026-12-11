@@ -6,7 +6,9 @@ import { getBasket } from '../api/basket';
 import { useAuth } from '../features/auth/AuthContext';
 
 export const Header = () => {
-  const { userId, email, isAdmin, logout } = useAuth();
+  const { userId, email, isAdmin, isVendor, logout } = useAuth();
+  // UX only: the server enforces every rule.
+  const canManageProducts = !!isAdmin || !!isVendor;
   const navigate = useNavigate();
   const [expanded, setExpanded] = useState(false);
   const close = () => setExpanded(false);
@@ -39,7 +41,9 @@ export const Header = () => {
             <Nav className="nav-main me-auto">
               <Nav.Link as={NavLink} to="/" end onClick={close}>Shop</Nav.Link>
               {userId && <Nav.Link as={NavLink} to="/orders" onClick={close}>Orders</Nav.Link>}
-              {isAdmin && <Nav.Link as={NavLink} to="/admin/products" onClick={close}>Admin Panel</Nav.Link>}
+              {canManageProducts && <Nav.Link as={NavLink} to="/admin/products" onClick={close}>Manage products</Nav.Link>}
+              {isAdmin && <Nav.Link as={NavLink} to="/admin/orders" onClick={close}>Manage orders</Nav.Link>}
+              {isAdmin && <Nav.Link as={NavLink} to="/admin/users" onClick={close}>Manage users</Nav.Link>}
             </Nav>
 
             <div className="header-actions">
@@ -57,8 +61,14 @@ export const Header = () => {
                       <Dropdown.ItemText className="small text-muted">{email}</Dropdown.ItemText>
                       <Dropdown.Divider />
                       <Dropdown.Item as={Link} to="/orders" onClick={close}>Orders</Dropdown.Item>
+                      {canManageProducts && (
+                        <Dropdown.Item as={Link} to="/admin/products" onClick={close}>Manage products</Dropdown.Item>
+                      )}
                       {isAdmin && (
-                        <Dropdown.Item as={Link} to="/admin/products" onClick={close}>Admin Panel</Dropdown.Item>
+                        <>
+                          <Dropdown.Item as={Link} to="/admin/orders" onClick={close}>Manage orders</Dropdown.Item>
+                          <Dropdown.Item as={Link} to="/admin/users" onClick={close}>Manage users</Dropdown.Item>
+                        </>
                       )}
                       <Dropdown.Item as="button" onClick={handleLogout}>Logout</Dropdown.Item>
                     </Dropdown.Menu>

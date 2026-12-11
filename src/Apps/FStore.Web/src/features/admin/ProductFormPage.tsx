@@ -8,6 +8,8 @@ import { http } from '../../api/client';
 import { ProductImage } from '../product/ProductImage';
 import { PageHeader } from '../../shared/PageHeader';
 import { usePageTitle } from '../../shared/usePageTitle';
+import { useAuth } from '../auth/AuthContext';
+import { OwnerControl } from './OwnerControl';
 
 const MAX_EXTRA_IMAGES = 4;
 
@@ -68,6 +70,7 @@ const ProductForm = ({ id, existingProduct }: { id?: string; existingProduct?: P
   usePageTitle(isEditMode ? 'Edit product' : 'New product');
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { isAdmin } = useAuth();
 
   const [formData, setFormData] = useState<ProductFormValues & { description: string }>(() => {
     if (existingProduct) {
@@ -291,6 +294,8 @@ const ProductForm = ({ id, existingProduct }: { id?: string; existingProduct?: P
           </Form>
         </Card.Body>
       </Card>
+
+      {isAdmin && isEditMode && <OwnerControl productId={id} ownerId={existingProduct?.ownerId} />}
     </div>
   );
 };

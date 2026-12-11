@@ -1,12 +1,15 @@
 import { useState } from "react";
-import { Table, Button, Badge, Modal } from "react-bootstrap";
+import { Table, Button, Badge, Modal, Alert } from "react-bootstrap";
 import { Link } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { getCategories, getProducts } from "../../api/catalog";
+import { getCategories } from "../../api/catalog";
 import { http } from "../../api/client";
+import { getServerMessage } from "../../api/errors";
 
 import { usePageTitle } from '../../shared/usePageTitle';
 import { AdminNav } from './AdminNav';
+import { useAuth } from '../auth/AuthContext';
+import { useAdminProducts, useCanChangeProduct, useOwnerLabel } from './hooks';
 
 export const AdminProductListPage = () => {
   usePageTitle('Manage products');
@@ -14,10 +17,11 @@ export const AdminProductListPage = () => {
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [productToDelete, setProductToDelete] = useState<string | null>(null);
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['admin-products'],
-    queryFn: () => getProducts(undefined, undefined, 0, 9999, 1, 100)
-  });
+  const { isAdmin } = useAuth();
+  const canChange = useCanChangeProduct();
+  const ownerLabel = useOwnerLabel();
+  // Admin: every product. Vendor: only their own (GET /products/mine).
+  const { data, isLoading, error } = useAdminProducts();
 
   const { data: categories } = useQuery({
     queryKey: ['categories'],
@@ -36,6 +40,11 @@ export const AdminProductListPage = () => {
       setShowDeleteModal(false);
     }
   });
+  const openDelete = (id: string) => {
+    deleteMutation.reset();
+    setProductToDelete(id);
+    setShowDeleteModal(true);
+  };
 
   const confirmDelete = () => {
     if (productToDelete) deleteMutation.mutate(productToDelete);
@@ -54,6 +63,11 @@ export const AdminProductListPage = () => {
 
       <AdminNav />
 
+      {error && <Alert variant="danger">Failed to load products.</Alert>}
+      {!error && data && data.items.length === 0 && (
+        <p className="text-muted">{isAdmin ? 'There are no products yet.' : 'You have no products yet. Add one to get started.'}</p>
+      )}
+
       <div className="table-panel"><Table hover responsive className="mb-0 align-middle">
         <thead>
           <tr>
@@ -61,6 +75,7 @@ export const AdminProductListPage = () => {
             <th>Category</th>
             <th>Price</th>
             <th>Stock</th>
+            {isAdmin && <th>Owner</th>}
             <th>Actions</th>
           </tr>
         </thead>
@@ -77,20 +92,18 @@ export const AdminProductListPage = () => {
                   <Badge bg="danger">Out of Stock</Badge>
                 )}
               </td>
+              {isAdmin && <td>{ownerLabel(product.ownerId)}</td>}
               <td>
-                <Link to={`/admin/products/edit/${product.id}`} className="btn btn-sm btn-secondary me-2">
-                  Edit
-                </Link>
-                <Button
-                  size="sm"
-                  variant="outline-danger"
-                  onClick={() => {
-                    setProductToDelete(product.id)
-                    setShowDeleteModal(true)
-                  }}
-                >
-                  Delete
-                </Button>
+                {canChange(product) && (
+                  <>
+                    <Link to={`/admin/products/edit/${product.id}`} className="btn btn-sm btn-secondary me-2">
+                      Edit
+                    </Link>
+                    <Button size="sm" variant="outline-danger" onClick={() => openDelete(product.id)}>
+                      Delete
+                    </Button>
+                  </>
+                )}
               </td>
             </tr>
           ))}
@@ -100,7 +113,12 @@ export const AdminProductListPage = () => {
         <Modal.Header closeButton>
           <Modal.Title>Confirm Delete</Modal.Title>
         </Modal.Header>
-        <Modal.Body>Are you sure you want to delete this product? This action cannot be undone.</Modal.Body>
+        <Modal.Body>
+          {deleteMutation.isError && (
+            <Alert variant="danger">{getServerMessage(deleteMutation.error, 'Could not delete the product.')}</Alert>
+          )}
+          Are you sure you want to delete this product? This action cannot be undone.
+        </Modal.Body>
         <Modal.Footer>
           <Button variant="secondary" onClick={() => setShowDeleteModal(false)}>Cancel</Button>
           <Button variant="danger" onClick={confirmDelete} disabled={deleteMutation.isPending}>

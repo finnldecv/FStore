@@ -11,7 +11,13 @@ vi.mock('../../api/client', () => ({ http: { post: vi.fn(), put: vi.fn(), delete
 vi.mock('../../api/catalog', () => ({
   getCategories: vi.fn(),
   getProducts: vi.fn(),
+  getMyProducts: vi.fn(),
   getProductById: vi.fn(),
+  assignProductOwner: vi.fn(),
+}));
+vi.mock('../../api/users', () => ({ getUsers: vi.fn().mockResolvedValue({ items: [], totalCount: 0 }) }));
+vi.mock('../auth/AuthContext', () => ({
+  useAuth: () => ({ userId: 'admin1', email: 'a@b.c', isAdmin: true, isVendor: false }),
 }));
 
 const wrap = (ui: React.ReactNode, path = '/') => {

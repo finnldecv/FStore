@@ -14,6 +14,8 @@ export interface Product {
   /** Every image, primary first. */
   imageUrls?: string[];
   createdAt?: string;
+  /** The owning user's id. Only an Admin's token gets it from the list and detail; `mine` always has it. */
+  ownerId?: string | null;
 }
 
 export type ProductSort = 'newest' | 'name' | 'priceAsc' | 'priceDesc';
@@ -61,7 +63,22 @@ export const getProductById = async (id: string): Promise<Product> => {
   return data;
 };
 
-export const getCategories = async (): Promise<Category[]> => {
+/** Vendor or Admin. The caller's own products, newest first; the server caps the page size at 50. */
+export const getMyProducts = async (pageNumber: number = 1, pageSize: number = 50): Promise<PagedResult<Product>> => {
+  const params = new URLSearchParams();
+  params.append('pageNumber', pageNumber.toString());
+  params.append('pageSize', pageSize.toString());
+  const { data } = await http.get<PagedResult<Product>>('/catalog/api/products/mine', { params });
+  return data;
+};
+
+/** Admin only. `null` clears the owner. */
+export const assignProductOwner = async (id: string, ownerId: string | null): Promise<Product> => {
+  const { data } = await http.put<Product>(`/catalog/api/products/${id}/owner`, { ownerId });
+  return data;
+};
+
+export const getCategories =async (): Promise<Category[]> => {
   const { data } = await http.get<Category[]>('/catalog/api/categories');
   return data;
 };

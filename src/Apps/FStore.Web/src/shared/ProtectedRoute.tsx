@@ -21,6 +21,17 @@ export const ProtectedRoute = () => {
   return <Outlet />;
 };
 
+/** Needs the Vendor or the Admin role (product management). Same redirects as `AdminRoute`. */
+export const VendorRoute = () => {
+  const { userId, isAdmin, isVendor, isLoading } = useAuth();
+  const location = useLocation();
+
+  if (isLoading) return <Loading />;
+  if (!userId) return <Navigate to="/login" state={{ from: location }} replace />;
+  if (!isAdmin && !isVendor) return <Navigate to="/" replace />;
+  return <Outlet />;
+};
+
 /** Needs the Admin role. A signed-out visitor goes to /login, a signed-in non-admin goes home. */
 export const AdminRoute = () => {
   const { userId, isAdmin, isLoading } = useAuth();

@@ -23,3 +23,10 @@ One prioritised list. It replaces the follow-ups that were scattered through the
 15. Prerendering if search traffic matters (page titles and meta tags are client-side only), and the other list filters in the URL (only the sort is).
 13. Basket handlers repeat length and empty checks that validators already do; keep one place.
 14. Purging old secrets from git history (`git filter-repo`): your decision; rotation is required either way.
+
+## Users and vendors (spec 16 follow-ups)
+
+16. Vendor sign-up, approval or a "become a vendor" request (today only an Admin assigns the role).
+17. Per-user permissions beyond the three roles.
+18. Creating and deleting users from the admin panel, and an admin password reset.
+19. Paging on the product admin list (it reads one page of 100 for an Admin and 50 for a Vendor) and a vendor picker that searches, for more than 50 vendors.

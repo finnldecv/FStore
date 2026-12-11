@@ -34,13 +34,26 @@ describe('Header', () => {
     expect(await screen.findByRole('link', { name: 'Cart, 3 items' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Account menu' }));
     expect(await screen.findByRole('button', { name: 'Logout' })).toBeInTheDocument();
-    expect(screen.queryByText('Admin Panel')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Manage /)).not.toBeInTheDocument();
   });
 
-  it('admins see Admin Panel', () => {
-    auth = { userId: 'u1', email: 'a@b.c', isAdmin: true, logout: vi.fn() };
+  it('a vendor sees Manage products only', () => {
+    auth = { userId: 'v1', email: 'v@b.c', isAdmin: false, isVendor: true, logout: vi.fn() };
+    vi.mocked(getBasket).mockResolvedValue({ userId: 'v1', items: [] } as never);
+    render(<Header />);
+    expect(screen.getAllByText('Manage products').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Manage orders')).not.toBeInTheDocument();
+    expect(screen.queryByText('Manage users')).not.toBeInTheDocument();
+    // A vendor who is also a customer keeps their own orders.
+    expect(screen.getAllByText('Orders').length).toBeGreaterThan(0);
+  });
+
+  it('admins see products, orders and users', () => {
+    auth = { userId: 'u1', email: 'a@b.c', isAdmin: true, isVendor: false, logout: vi.fn() };
     vi.mocked(getBasket).mockResolvedValue({ userId: 'u1', items: [] } as never);
     render(<Header />);
-    expect(screen.getAllByText('Admin Panel').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Manage products').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Manage orders').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Manage users').length).toBeGreaterThan(0);
   });
 });

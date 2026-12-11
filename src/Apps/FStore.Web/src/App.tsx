@@ -1,7 +1,7 @@
 import { Routes, Route } from 'react-router-dom';
 import { Layout } from './shared/Layout';
 import { NotFoundPage } from './shared/NotFoundPage';
-import { ProtectedRoute, AdminRoute } from './shared/ProtectedRoute';
+import { ProtectedRoute, AdminRoute, VendorRoute } from './shared/ProtectedRoute';
 import { ProductListPage } from './features/product/ProductListPage';
 import { ProductDetailPage } from './features/product/ProductDetailPage';
 import { CartPage } from './features/cart/CartPage';
@@ -15,6 +15,7 @@ import { AdminProductListPage } from './features/admin/AdminProductListPage';
 import { ProductFormPage } from './features/admin/ProductFormPage';
 import { AdminOrderListPage } from './features/admin/AdminOrderListPage';
 import { AdminOrderDetailPage } from './features/admin/AdminOrderDetailPage';
+import { AdminUsersPage } from './features/admin/users/AdminUsersPage';
 
 function App() {
   return (
@@ -31,10 +32,13 @@ function App() {
           <Route path="/orders" element={<OrderHistoryPage />} />
           <Route path="/orders/:id" element={<OrderDetailPage />} />
         </Route>
-        <Route element={<AdminRoute />}>
+        <Route element={<VendorRoute />}>
           <Route path="/admin/products" element={<AdminProductListPage />} />
           <Route path="/admin/products/create" element={<ProductFormPage />} />
           <Route path="/admin/products/edit/:id" element={<ProductFormPage />} />
+        </Route>
+        <Route element={<AdminRoute />}>
+          <Route path="/admin/users" element={<AdminUsersPage />} />
           <Route path="/admin/orders" element={<AdminOrderListPage />} />
           <Route path="/admin/orders/:id" element={<AdminOrderDetailPage />} />
         </Route>

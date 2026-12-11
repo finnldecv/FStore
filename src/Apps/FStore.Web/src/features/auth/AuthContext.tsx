@@ -16,7 +16,10 @@ interface AuthContextType {
   token: string | null;
   userId: string | null;
   email: string | null;
+  /** Roles from the in-memory access token. A UX hint only: the server enforces every rule. */
+  roles: string[];
   isAdmin: boolean;
+  isVendor: boolean;
   /** True until the silent refresh on page load has finished. */
   isLoading: boolean;
   login: (token: string) => void;
@@ -53,7 +56,7 @@ export const AuthProvider = ({ children, restoreSession = true }: AuthProviderPr
 
   let userId: string | null = null;
   let email: string | null = null;
-  let isAdmin = false;
+  let roles: string[] = [];
 
   if (token) {
     try {
@@ -64,13 +67,15 @@ export const AuthProvider = ({ children, restoreSession = true }: AuthProviderPr
       const rolesClaim = decoded.role || decoded['http://schemas.microsoft.com/ws/2008/06/identity/claims/role'];
 
       if (rolesClaim) {
-        const rolesArray = Array.isArray(rolesClaim) ? rolesClaim : [rolesClaim];
-        isAdmin = rolesArray.includes('Admin');
+        roles = Array.isArray(rolesClaim) ? rolesClaim : [rolesClaim];
       }
     } catch {
       // If token is malformed, these remain null
     }
   }
+
+  const isAdmin = roles.includes('Admin');
+  const isVendor = roles.includes('Vendor');
 
   const login = useCallback((newToken: string) => setAccessToken(newToken), []);
   const logout = useCallback(() => endSession(), []);
@@ -85,7 +90,7 @@ export const AuthProvider = ({ children, restoreSession = true }: AuthProviderPr
   }
 
   return (
-    <AuthContext.Provider value={{ token, userId, email, isAdmin, isLoading, login, logout }}>
+    <AuthContext.Provider value={{ token, userId, email, roles, isAdmin, isVendor, isLoading, login, logout }}>
       {children}
     </AuthContext.Provider>
   );
