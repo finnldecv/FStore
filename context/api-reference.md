@@ -2,7 +2,7 @@
 
 Every endpoint through the gateway (`http://localhost:5000` in dev). The gateway strips the service prefix, so `GET /catalog/api/products` reaches Catalog's `GET /api/products`. Errors are `application/problem+json` (with `traceId`, and an `error` field the frontend reads). Services also enforce auth themselves; the gateway policy is the first check. Orders are created only by the checkout saga: there is no `POST /api/orders`.
 
-Policies: **anonymous**, **Authenticated** (any valid token), **AdminOnly** (`role` claim `Admin`). The user id always comes from the token (`sub`), never from a body or route.
+Policies: **anonymous**, **Authenticated** (any valid token), **AdminOnly** (`role` claim `Admin`), **VendorOrAdmin**, **ServiceOnly** and one policy per permission (`products.create`, `products.edit.own`, `products.edit.any`, `products.delete.own`, `products.delete.any`, `orders.manage`, `users.manage`). Roles are `Customer`, `Admin` and `Vendor`; a token carries one `role` claim per role, and a role maps to permissions in `FStore.Common` `RolePermissions` (Admin all, Vendor create/edit-own/delete-own on products, Customer none). No endpoint uses the permission policies yet (specs 14 and 15). The user id always comes from the token (`sub`), never from a body or route.
 
 ## Identity (`/identity/api/auth`, anonymous, rate limited)
 

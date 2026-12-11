@@ -21,8 +21,8 @@
 
 ## System Boundaries
 
-- `src/Gateways/FStore.ApiGateway`: the only public HTTP entry for APIs. Owns the route table (`/identity`, `/catalog`, `/basket`, `/order`), the authorisation policies (`anonymous`, `Authenticated`, `AdminOnly`, `CustomerOrAdmin`), CORS and rate limiting. Holds no business logic.
-- `src/Services/Identity`: users, roles (`Customer`, `Admin`), password checks, access and refresh tokens, and the admin seed. It is the only service that issues tokens.
+- `src/Gateways/FStore.ApiGateway`: the only public HTTP entry for APIs. Owns the route table (`/identity`, `/catalog`, `/basket`, `/order`), the authorisation policies (`anonymous`, `Authenticated`, `AdminOnly`, `CustomerOrAdmin`, `VendorOrAdmin`, `ServiceOnly` and one policy per permission), CORS and rate limiting. Holds no business logic.
+- `src/Services/Identity`: users, roles (`Customer`, `Admin`, `Vendor`; seeded idempotently by `RoleSeeder`), password checks, access and refresh tokens, and the admin seed. It is the only service that issues tokens.
 - `src/Services/Catalog`: products, categories, prices and **stock**. Reserves and releases stock in response to order events. Publishes price-change and product-deleted events.
 - `src/Services/Basket`: one cart per user in Redis, always the caller's own (`/api/basket`, user from the token). Prices, names and stock come from Catalog, never from the client: a typed `ICatalogClient` (in `Basket.Infrastructure`, next to `IBasketRepository`) calls `GET /api/products/{id}` at `Services:Catalog:BaseUrl` with a 3 s timeout and a 60 s Redis cache, and checkout bypasses the cache. A Catalog failure is a 503 and never leaves a cart with unknown prices. Starts checkout. Restores the cart when an order is cancelled.
 - `src/Services/Order`: the order aggregate and its status lifecycle. Reacts to the stock and payment events and publishes the confirm and cancel events. Its email contact lookup calls Identity over HTTPS with a trusted host certificate and a short-lived service token.
@@ -48,7 +48,7 @@
 
 ## Auth and Access Model
 
-- Users register and log in through Identity. Every new user gets the `Customer` role. An `Admin` is seeded from `AdminSettings` (required outside `Testing`).
+- Users register and log in through Identity. Every new user gets the `Customer` role. A user may hold several roles and the token carries one `role` claim each; only an admin assigns `Vendor` (together with `Customer`, so a vendor can still buy). An `Admin` is seeded from `AdminSettings` (required outside `Testing`).
 - **Tokens:**
   - The access token is a JWT with the claims `sub`, `name`, `email`, `role`, `jti` and `iat`. Its config lives in the `Jwt:{Issuer,Audience,SigningKeyBase64,AccessTokenMinutes}` section, the same in every service.
   - The refresh token is opaque (32 random bytes, Base64Url) and only its SHA-256 hash is stored, in `RefreshTokens` (`Id`, `UserId`, `TokenHash` unique, `FamilyId`, `ExpiresAt`, `CreatedAt`, `CreatedByIp`, `UsedAt`, `RevokedAt`, `ReplacedByTokenId`; index on `(UserId, FamilyId)`). Lifetime: `Jwt:RefreshTokenDays` (7).
@@ -67,6 +67,7 @@
 - **Rate limiting (gateway, per client IP, fixed 1-minute window, 429 + `Retry-After`):** login and register 10 each (`RateLimiting:AuthPerMinute`), refresh 30 (`RefreshPerMinute`), everything else 300 (`GlobalPerMinute`). The client IP honours `X-Forwarded-For` only from `ForwardedHeaders:KnownProxies` / `KnownNetworks` (compose: `TRUSTED_PROXY_NETWORK`); with none configured the header is ignored so it can't be spoofed.
 - **Web server headers (nginx):** CSP (`default-src 'self'`, `connect-src` with `API_ORIGIN`, `img-src 'self' data:` plus `IMAGE_ORIGINS` (or `https:` when it is empty), `frame-ancestors 'none'`), `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, HSTS (only effective behind TLS). Set through a snippet included in every location, because nginx drops inherited `add_header` when a location sets its own.
 - Catalog writes (products and categories) need the `Admin` role.
+- **Roles and permissions (spec 13):** `FStore.Common/Auth/RolePermissions` is the single source of truth, a static map from role to `Permissions` constants (`products.create`, `products.edit.own|any`, `products.delete.own|any`, `orders.manage`, `users.manage`). Admin holds all of them, Vendor holds create, edit-own and delete-own, Customer and `Service` hold none, and a role not in the map grants nothing. A user's permissions are the union of their roles', derived from the `role` claims at request time (nothing extra goes into the token). `AddFStoreJwtAuth` registers one policy per permission (named after it) through `PermissionRequirement` and its handler, so the gateway and every service share them. `Vendor` is not in `CustomerOrAdmin`. Ownership ("own" versus "any") is enforced in the Catalog service in spec 15. Identity's `UserRoles` and `AuthPolicies` hold the same strings, and a test checks they match.
 
 ## Reliability and Observability
 
@@ -112,7 +113,7 @@
 - **Notification consumers** live in the Order service (`Consumers/Email`), each on its own queue (`order-order-paid-email`, `order-order-shipped-email`, `order-order-delivered-email`, `order-order-cancelled-email`), separate from the saga consumers. "Paid" listens to `PaymentProcessedEvent` (successful only) and waits, through the shared retry policy, until the saga has saved `Paid`; the others listen to the order events. A broken mail server fills their `_error` queues and never changes an order.
 - **Sending:** `OrderEmailNotifier` loads the order, asks Identity for the address (`IUserDirectory`, typed client, 3 s timeout), builds a plain-text and HTML message (`OrderEmailTemplates`, user text HTML-encoded) and calls `IEmailSender`. `SmtpEmailSender` is used when `Email:Enabled` is true, `LoggingEmailSender` otherwise (default, also in tests). An unknown user is skipped with a warning; Identity being down is retried.
 - **At-least-once:** `EmailLog` (`OrderId`, `Kind`, unique) is written after the relay accepts a message and suppresses later redeliveries. SMTP and SQL cannot commit together, so a failure between "relay accepted" and the row (or two overlapping deliveries) can send a duplicate. That window is accepted.
-- **Service-to-service auth:** Identity's `GET /api/internal/users/{id}/contact` accepts only the `Service` role (policy `ServiceOnly`). Order calls it with a two-minute token from `IServiceTokenProvider` (`FStore.Common`), signed with the shared JWT key, so there is no extra secret. Identity only issues Customer and Admin roles, so no user token can reach it. It is routed through the gateway like the rest of Identity but needs that token.
+- **Service-to-service auth:** Identity's `GET /api/internal/users/{id}/contact` accepts only the `Service` role (policy `ServiceOnly`). Order calls it with a two-minute token from `IServiceTokenProvider` (`FStore.Common`), signed with the shared JWT key, so there is no extra secret. Identity only issues the Customer, Admin and Vendor roles, so no user token can reach it. It is routed through the gateway like the rest of Identity but needs that token.
 - `Orders.UpdatedAt` is stored (migration `AddOrderUpdatedAt`; it was ignored by the model before), and `EmailLogs` is its own migration (`AddEmailLog`).
 
 ## Launch hardening (spec 10)

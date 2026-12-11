@@ -50,19 +50,7 @@ using (var scope = app.Services.CreateScope())
   var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
   var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
 
-  var roles = new[]
-  {
-    UserRoles.Customer,
-    UserRoles.Admin
-  };
-
-  foreach (var role in roles)
-  {
-    if (!await roleManager.RoleExistsAsync(role))
-    {
-      await roleManager.CreateAsync(new IdentityRole(role));
-    }
-  }
+  await RoleSeeder.SeedAsync(roleManager);
 
   var adminEmail = builder.Configuration["AdminSettings:Email"];
   var adminPassword = builder.Configuration["AdminSettings:Password"];

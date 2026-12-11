@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -61,8 +62,20 @@ public static class JwtAuthenticationExtensions
         policy.RequireAuthenticatedUser();
         policy.RequireRole(AuthPolicies.CustomerRole, AuthPolicies.AdminRole);
       });
+      options.AddPolicy(AuthPolicies.VendorOrAdmin, policy =>
+      {
+        policy.RequireAuthenticatedUser();
+        policy.RequireRole(AuthPolicies.VendorRole, AuthPolicies.AdminRole);
+      });
+
+      // One policy per permission, named after it (for example "products.edit.own").
+      foreach (var permission in Permissions.All)
+      {
+        options.AddPolicy(permission, policy => policy.AddRequirements(new PermissionRequirement(permission)));
+      }
     });
 
+    services.AddSingleton<IAuthorizationHandler, PermissionAuthorizationHandler>();
     services.AddSingleton<IServiceTokenProvider, ServiceTokenProvider>();
     services.AddHttpContextAccessor();
     services.AddScoped<ICurrentUser, HttpContextCurrentUser>();
