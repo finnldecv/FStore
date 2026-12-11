@@ -129,4 +129,27 @@ public class CancelOrderCommandHandlerTests
         await eventBus.DidNotReceiveWithAnyArgs()
             .PublishAsync(Arg.Any<OrderCancelledEvent>(), Arg.Any<CancellationToken>());
     }
+
+    [Fact]
+    public async Task HandlePublishesBeforeSavingSoTheOutboxRowIsWrittenWithTheStatus()
+    {
+        using var db = InMemoryDbContextFactory.Create();
+        var order = new OrderEntity { UserId = Guid.NewGuid(), ShippingAddress = "X" };
+        order.AddItem(Guid.NewGuid(), "Item", 10m, 1);
+        db.Orders.Add(order);
+        await db.SaveChangesAsync();
+
+        // With the EF bus outbox, a message published after SaveChanges is never flushed (lost).
+        // At publish time the cancellation must therefore still be unsaved.
+        EntityState? stateAtPublish = null;
+        var eventBus = Substitute.For<IEventBus>();
+        eventBus.When(b => b.PublishAsync(Arg.Any<OrderCancelledEvent>(), Arg.Any<CancellationToken>()))
+            .Do(_ => stateAtPublish = db.Entry(order).State);
+        var handler = new CancelOrderCommandHandler(db, eventBus);
+
+        await handler.Handle(new CancelOrderCommand(order.Id, "r"), CancellationToken.None);
+
+        stateAtPublish.Should().Be(EntityState.Modified);
+        db.Entry(order).State.Should().Be(EntityState.Unchanged);
+    }
 }

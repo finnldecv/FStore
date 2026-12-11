@@ -45,8 +45,9 @@ public class CancelOrderCommandHandler : IRequestHandler<CancelOrderCommand, boo
             throw new ConflictException(ex.Message);
         }
 
-        await _db.SaveChangesAsync(ct);
-
+        // Published before SaveChanges so the event lands in the outbox row of the same save: a saved
+        // cancellation always has its event (stock release, cart restore, email). Publishing after the
+        // save leaves the message in the scoped outbox, which is never flushed, so it is lost.
         await _eventBus.PublishAsync(new OrderCancelledEvent
         {
             OrderId = order.Id,
@@ -60,6 +61,8 @@ public class CancelOrderCommandHandler : IRequestHandler<CancelOrderCommand, boo
                 Quantity = i.Quantity
             }).ToList()
         }, ct);
+
+        await _db.SaveChangesAsync(ct);
 
         return true;
     }

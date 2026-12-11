@@ -38,6 +38,14 @@ public class DeleteProductCommandHandler : IRequestHandler<DeleteProductCommand,
       throw new ForbiddenException("You can only delete products you own.");
 
     _context.Remove(product);
+
+    // Published before SaveChanges so the event lands in the outbox row of the same save: a deleted
+    // product always has its event (Basket drops it), and a conflicting save publishes nothing.
+    await _eventBus.PublishAsync(new ProductDeletedEvent
+    {
+      ProductId = product.Id
+    }, ct);
+
     try
     {
       await _context.SaveChangesAsync(ct);
@@ -51,10 +59,6 @@ public class DeleteProductCommandHandler : IRequestHandler<DeleteProductCommand,
       "User {UserId} deleted product {ProductId} (owner {OwnerId})",
       _currentUser.UserId, product.Id, product.OwnerId);
 
-    await _eventBus.PublishAsync(new ProductDeletedEvent
-    {
-      ProductId = product.Id
-    }, ct);
     return true;
   }
 }
