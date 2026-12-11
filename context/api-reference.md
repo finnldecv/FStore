@@ -31,13 +31,17 @@ Customer and Vendor tokens get `403`, no token `401`. Every change re-checks the
 
 | Method and path | Policy | Notes |
 | --- | --- | --- |
-| `GET /products?search&categoryId&minPrice&maxPrice&pageNumber=1&pageSize=12&sortBy=newest` | anonymous | Paged. `sortBy` is `newest` (default), `name`, `priceAsc` or `priceDesc`; price sorts use the effective price (`salePrice ?? price`); `400` for any other value. Product has `id, name, description, price, currency, stockQuantity, categoryId, imageUrl?, salePrice?, imageUrls[], createdAt`. `imageUrls` lists every image, primary first. |
-| `GET /products/{id}` | anonymous | `404` if unknown. |
-| `POST /products` | AdminOnly | `imageUrl` optional, absolute http(s); host must be in `ProductImages:AllowedOrigins` when that is set. `salePrice` optional, positive, below `price` and at most two decimal places. `additionalImageUrls` optional, at most 4, same URL rules. `201`, `400` on validation. |
-| `PUT /products/{id}` | AdminOnly | Same rules; a full replace, so a missing `salePrice` clears the sale and `additionalImageUrls` is the whole set of extra images. Publishes `ProductPriceChangedEvent` (with `salePrice`) when the price or the sale price changes. |
-| `DELETE /products/{id}` | AdminOnly | Publishes `ProductDeletedEvent`. |
+| `GET /products?search&categoryId&minPrice&maxPrice&pageNumber=1&pageSize=12&sortBy=newest` | anonymous | Paged. `sortBy` is `newest` (default), `name`, `priceAsc` or `priceDesc`; price sorts use the effective price (`salePrice ?? price`); `400` for any other value. Product has `id, name, description, price, currency, stockQuantity, categoryId, imageUrl?, salePrice?, imageUrls[], createdAt, ownerId?`. `imageUrls` lists every image, primary first. `ownerId` is a user id, so it is `null` unless the request carries a valid token whose roles grant `products.edit.any` (today only `Admin`); the read stays anonymous otherwise. |
+| `GET /products/{id}` | anonymous | `404` if unknown. `ownerId` follows the same rule as the list. |
+| `GET /products/mine?pageNumber=1&pageSize=12` | `products.create` (Vendor, Admin) | The caller's own products, newest first, page size capped at 50, `ownerId` always filled. `401` without a token, `403` for a Customer. Declared before `{id}`. |
+| `POST /products` | `products.create` (Vendor, Admin) | `imageUrl` optional, absolute http(s); host must be in `ProductImages:AllowedOrigins` when that is set. `salePrice` optional, positive, below `price` and at most two decimal places. `additionalImageUrls` optional, at most 4, same URL rules. The owner is the token's `sub`; any `ownerId` in the body is ignored. `201`, `400` on validation, `403` for a Customer. |
+| `PUT /products/{id}` | authenticated; the handler needs `products.edit.any`, or `products.edit.own` and ownership | Same rules as create; a full replace, so a missing `salePrice` clears the sale and `additionalImageUrls` is the whole set of extra images. The owner cannot be changed here. `200` with the product, `403` for a product that exists but is not the caller's (and for every unowned product unless the caller is an Admin), `404` unknown, `409` when the product changed between the check and the save (reload and retry). Publishes `ProductPriceChangedEvent` (with `salePrice`) when the price or the sale price changes. |
+| `DELETE /products/{id}` | authenticated; the handler needs `products.delete.any`, or `products.delete.own` and ownership | `204`, `403`, `404`, `409` as for update. Publishes `ProductDeletedEvent`. |
+| `PUT /products/{id}/owner` | AdminOnly | Body `{ownerId}` (a user id, or `null` to clear it; the product is then Admin-managed). Catalog does not check that the user exists or is a Vendor. `200` with the product, `404` unknown, `403` for a Vendor. |
 | `GET /categories`, `GET /categories/{id}` | anonymous | |
-| `POST /categories`, `PUT /categories/{id}`, `DELETE /categories/{id}` | AdminOnly | |
+| `POST /categories`, `PUT /categories/{id}`, `DELETE /categories/{id}` | AdminOnly (service and gateway) | A Vendor gets `403`. |
+
+Gateway: product writes (`/catalog/api/products/**`, `POST`/`PUT`/`PATCH`/`DELETE`) use `VendorOrAdmin`; every other catalog write (categories) stays `AdminOnly`; reads stay anonymous. The service remains the source of truth for ownership.
 
 ## Basket (`/basket/api/basket`, Authenticated, always the caller's own)
 

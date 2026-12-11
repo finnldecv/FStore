@@ -20,6 +20,6 @@ public class GetProductByIdQueryHandler : IRequestHandler<GetProductByIdQuery, P
       .AsNoTracking()
       .Include(p => p.AdditionalImages)
       .FirstOrDefaultAsync(p => p.Id == request.Id, ct);
-    return product?.ToDto();
+    return product?.ToDto(request.IncludeOwner);
   }
 }

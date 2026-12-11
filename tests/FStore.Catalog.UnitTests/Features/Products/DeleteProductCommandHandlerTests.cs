@@ -7,6 +7,7 @@ using FStore.EventBus;
 using FStore.EventBus.Events;
 using MassTransit;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 
 namespace FStore.Catalog.UnitTests.Features.Products;
@@ -29,7 +30,7 @@ public class DeleteProductCommandHandlerTests
     await db.SaveChangesAsync();
 
     var eventBus = Substitute.For<IEventBus>();
-    var handler = new DeleteProductCommandHandler(db, eventBus);
+    var handler = new DeleteProductCommandHandler(db, eventBus, FakeCurrentUser.Admin(), NullLogger<DeleteProductCommandHandler>.Instance);
 
     var result = await handler.Handle(
       new DeleteProductCommand(product.Id), CancellationToken.None
@@ -48,7 +49,7 @@ public class DeleteProductCommandHandlerTests
   {
     using var db = InMemoryDbContextFactory.Create();
     var eventBus = Substitute.For<IEventBus>();
-    var handler = new DeleteProductCommandHandler(db, eventBus);
+    var handler = new DeleteProductCommandHandler(db, eventBus, FakeCurrentUser.Admin(), NullLogger<DeleteProductCommandHandler>.Instance);
 
     var result = await handler.Handle(
       new DeleteProductCommand(Guid.NewGuid()), CancellationToken.None

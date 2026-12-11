@@ -23,6 +23,8 @@ public class ProductConfiguration : IEntityTypeConfiguration<Product>
     builder.Property(p => p.SalePrice)
     .HasColumnType("decimal(18,2)");
 
+    builder.HasIndex(p => p.OwnerId);
+
     builder.Ignore(p => p.EffectivePrice);
 
     builder.Navigation(p => p.AdditionalImages)

@@ -11,6 +11,7 @@ using FStore.EventBus;
 using FStore.EventBus.Events;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 
 namespace FStore.Catalog.UnitTests.Features.Products;
@@ -82,7 +83,7 @@ public class SaleAndSortTests
     var cmd = new CreateProductCommand("N", "D", 100m, 3, Cat, "https://i/0.png", 80m,
       new[] { " https://i/1.png ", "", "https://i/2.png" });
 
-    var dto = await new CreateProductCommandHandler(db).Handle(cmd, CancellationToken.None);
+    var dto = await new CreateProductCommandHandler(db, FakeCurrentUser.Admin()).Handle(cmd, CancellationToken.None);
 
     dto.SalePrice.Should().Be(80m);
     dto.ImageUrls.Should().Equal("https://i/0.png", "https://i/1.png", "https://i/2.png");
@@ -101,7 +102,7 @@ public class SaleAndSortTests
     await db.SaveChangesAsync();
     var bus = Substitute.For<IEventBus>();
 
-    await new UpdateProductCommandHandler(db, bus).Handle(new UpdateProductCommand(
+    await new UpdateProductCommandHandler(db, bus, FakeCurrentUser.Admin(), NullLogger<UpdateProductCommandHandler>.Instance).Handle(new UpdateProductCommand(
       product.Id, "N", "D", 100m, 1, Cat, null, null, new[] { "https://i/new.png" }), CancellationToken.None);
 
     var saved = await db.Products.Include(p => p.AdditionalImages).SingleAsync();
@@ -121,7 +122,7 @@ public class SaleAndSortTests
     await db.SaveChangesAsync();
     var bus = Substitute.For<IEventBus>();
 
-    await new UpdateProductCommandHandler(db, bus).Handle(new UpdateProductCommand(
+    await new UpdateProductCommandHandler(db, bus, FakeCurrentUser.Admin(), NullLogger<UpdateProductCommandHandler>.Instance).Handle(new UpdateProductCommand(
       product.Id, "Renamed", "D", 100m, 1, Cat, null, 80m), CancellationToken.None);
 
     await bus.DidNotReceiveWithAnyArgs().PublishAsync(Arg.Any<object>());

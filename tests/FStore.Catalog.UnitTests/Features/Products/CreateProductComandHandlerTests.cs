@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging.Abstractions;
 using AwesomeAssertions;
 using FStore.Catalog.Application.Features.Products.Commands.CreateProduct;
 using FStore.Catalog.UnitTests.TestHelpers;
@@ -15,7 +16,7 @@ public class CreateProductCommandHandlerTests
     db.Categories.Add(new Domain.Entities.Category(categoryId, "Electronics"));
     await db.SaveChangesAsync();
 
-    var handler = new CreateProductCommandHandler(db);
+    var handler = new CreateProductCommandHandler(db, FakeCurrentUser.Admin());
     var command = new CreateProductCommand(
       Name: "Laptop",
       Description: "Gaming Laptop",
@@ -37,7 +38,7 @@ public class CreateProductCommandHandlerTests
   public async Task HandleSavesProductToDatabase()
   {
     using var db = InMemoryDbContextFactory.Create();
-    var handler = new CreateProductCommandHandler(db);
+    var handler = new CreateProductCommandHandler(db, FakeCurrentUser.Admin());
     var command = new CreateProductCommand(
       Name: "Test",
       Description: "Desc",

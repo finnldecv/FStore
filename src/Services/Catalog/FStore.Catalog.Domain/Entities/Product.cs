@@ -23,7 +23,17 @@ public class Product : BaseEntity
   public decimal EffectivePrice => SalePrice ?? Price.Amount;
   public Guid CategoryId { get; set; }
   public Category? Category { get; set; }
+  /// <summary>The creator's user id (the token's <c>sub</c>). Null means unowned, so only an Admin manages it.</summary>
+  public Guid? OwnerId { get; private set; }
+
   public byte[] RowVersion { get; set; } = Array.Empty<byte>();
+
+  /// <summary>Sets, changes or (with null) clears the owner.</summary>
+  public void AssignOwner(Guid? ownerId)
+  {
+    OwnerId = ownerId;
+    UpdatedAt = DateTime.UtcNow;
+  }
 
   /// <summary>Sets the regular price. A sale price that is no longer below it is cleared.</summary>
   public void ChangePrice(decimal amount)

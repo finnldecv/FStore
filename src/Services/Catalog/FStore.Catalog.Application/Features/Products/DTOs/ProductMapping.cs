@@ -4,8 +4,11 @@ namespace FStore.Catalog.Application.Features.Products.DTOs;
 
 public static class ProductMapping
 {
-  /// <summary>Maps a product whose <see cref="Product.AdditionalImages"/> are loaded.</summary>
-  public static ProductDto ToDto(this Product p)
+  /// <summary>
+  /// Maps a product whose <see cref="Product.AdditionalImages"/> are loaded.
+  /// The owner id is private: pass <paramref name="includeOwner"/> only for the owner or an admin.
+  /// </summary>
+  public static ProductDto ToDto(this Product p, bool includeOwner = false)
   {
     var urls = new List<string>();
     if (!string.IsNullOrWhiteSpace(p.ImageUrl)) urls.Add(p.ImageUrl);
@@ -15,6 +18,7 @@ public static class ProductMapping
       p.Id, p.Name, p.Description,
       p.Price.Amount, p.Price.Currency,
       p.StockQuantity, p.CategoryId,
-      p.ImageUrl, p.SalePrice, urls, p.CreatedAt);
+      p.ImageUrl, p.SalePrice, urls, p.CreatedAt,
+      includeOwner ? p.OwnerId : null);
   }
 }

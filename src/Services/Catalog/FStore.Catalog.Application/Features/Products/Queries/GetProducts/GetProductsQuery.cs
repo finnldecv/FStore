@@ -11,5 +11,6 @@ public record GetProductsQuery(
   decimal? MaxPrice = null,
   int PageNumber = 1,
   int PageSize = 12,
-  ProductSortBy SortBy = ProductSortBy.Newest
+  ProductSortBy SortBy = ProductSortBy.Newest,
+  bool IncludeOwner = false
 ) : IRequest<PagedResult<ProductDto>>;

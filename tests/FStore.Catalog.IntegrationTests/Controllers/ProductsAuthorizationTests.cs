@@ -8,6 +8,7 @@ using FStore.Catalog.Application.Features.Categories.DTOs;
 using FStore.Catalog.Application.Features.Products.Commands.CreateProduct;
 using FStore.Catalog.Application.Features.Products.DTOs;
 using FStore.Catalog.IntegrationTests.Fixtures;
+using FStore.Common.Auth;
 using Microsoft.AspNetCore.Authorization;
 
 namespace FStore.Catalog.IntegrationTests.Controllers;
@@ -36,15 +37,40 @@ public class ProductsAuthorizationTests : IClassFixture<CatalogApiFactory>, IAsy
     typeof(ProductsController).GetCustomAttributes<AuthorizeAttribute>().Should().BeEmpty();
   }
 
+  [Fact]
+  public void CreateRequiresTheCreatePermission()
+  {
+    typeof(ProductsController).GetMethod(nameof(ProductsController.Create))!
+      .GetCustomAttributes<AuthorizeAttribute>().Should().ContainSingle(a => a.Policy == Permissions.ProductsCreate);
+  }
+
   [Theory]
-  [InlineData(nameof(ProductsController.Create))]
   [InlineData(nameof(ProductsController.Update))]
   [InlineData(nameof(ProductsController.Delete))]
-  public void WritesRequireTheAdminRole(string action)
+  public void UpdateAndDeleteRequireAuthenticationAndTheHandlerChecksOwnership(string action)
   {
-    var method = typeof(ProductsController).GetMethod(action)!;
+    var attributes = typeof(ProductsController).GetMethod(action)!.GetCustomAttributes<AuthorizeAttribute>().ToList();
 
-    method.GetCustomAttributes<AuthorizeAttribute>().Should().ContainSingle(a => a.Roles == "Admin");
+    attributes.Should().ContainSingle().Which.Should().Match<AuthorizeAttribute>(a => a.Policy == null && a.Roles == null);
+  }
+
+  [Fact]
+  public void MineRequiresTheCreatePermissionAndOwnerRouteIsAdminOnly()
+  {
+    typeof(ProductsController).GetMethod(nameof(ProductsController.GetMine))!
+      .GetCustomAttributes<AuthorizeAttribute>().Should().ContainSingle(a => a.Policy == Permissions.ProductsCreate);
+    typeof(ProductsController).GetMethod(nameof(ProductsController.AssignOwner))!
+      .GetCustomAttributes<AuthorizeAttribute>().Should().ContainSingle(a => a.Policy == AuthPolicies.AdminOnly);
+  }
+
+  [Theory]
+  [InlineData(nameof(CategoriesController.Create))]
+  [InlineData(nameof(CategoriesController.Update))]
+  [InlineData(nameof(CategoriesController.Delete))]
+  public void CategoryWritesAreAdminOnly(string action)
+  {
+    typeof(CategoriesController).GetMethod(action)!
+      .GetCustomAttributes<AuthorizeAttribute>().Should().ContainSingle(a => a.Policy == AuthPolicies.AdminOnly);
   }
 
   [Fact]

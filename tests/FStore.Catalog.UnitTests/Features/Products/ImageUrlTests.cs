@@ -8,6 +8,7 @@ using FStore.Catalog.UnitTests.TestHelpers;
 using FStore.EventBus;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 
 namespace FStore.Catalog.UnitTests.Features.Products;
@@ -103,7 +104,7 @@ public class ImageUrlTests
   public async Task CreateHandlerStoresAndReturnsImageUrl()
   {
     using var db = InMemoryDbContextFactory.Create();
-    var dto = await new CreateProductCommandHandler(db).Handle(
+    var dto = await new CreateProductCommandHandler(db, FakeCurrentUser.Admin()).Handle(
       new CreateProductCommand("N", "D", 1m, 1, Guid.NewGuid(), " https://cdn.example.com/a.png "), CancellationToken.None);
 
     dto.ImageUrl.Should().Be("https://cdn.example.com/a.png");
@@ -114,7 +115,7 @@ public class ImageUrlTests
   public async Task CreateHandlerStoresNullForEmptyUrl()
   {
     using var db = InMemoryDbContextFactory.Create();
-    var dto = await new CreateProductCommandHandler(db).Handle(
+    var dto = await new CreateProductCommandHandler(db, FakeCurrentUser.Admin()).Handle(
       new CreateProductCommand("N", "D", 1m, 1, Guid.NewGuid(), ""), CancellationToken.None);
     dto.ImageUrl.Should().BeNull();
   }
@@ -126,7 +127,7 @@ public class ImageUrlTests
     var product = new Product { Name = "L", Price = Money.Usd(5m), StockQuantity = 1, CategoryId = Guid.NewGuid() };
     db.Products.Add(product);
     await db.SaveChangesAsync();
-    var handler = new UpdateProductCommandHandler(db, Substitute.For<IEventBus>());
+    var handler = new UpdateProductCommandHandler(db, Substitute.For<IEventBus>(), FakeCurrentUser.Admin(), NullLogger<UpdateProductCommandHandler>.Instance);
 
     await handler.Handle(new UpdateProductCommand(product.Id, "L", "D", 5m, 1, product.CategoryId, "https://x.test/a.png"), CancellationToken.None);
     (await db.Products.AsNoTracking().FirstAsync()).ImageUrl.Should().Be("https://x.test/a.png");

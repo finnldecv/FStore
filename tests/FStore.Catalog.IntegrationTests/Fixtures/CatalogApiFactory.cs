@@ -21,6 +21,7 @@ public class CatalogApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     .WithPassword("FStore_Test_2026!")
     .Build();
   private Respawner? _respawner;
+  public string ConnectionString => _dbContainer.GetConnectionString();
   public CatalogApiFactory()
   {
     Environment.SetEnvironmentVariable("USE_IN_MEMORY_MASSTRANSIT", "true");
@@ -97,5 +98,24 @@ public class CatalogApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     using var connection = new SqlConnection(_dbContainer.GetConnectionString());
     await connection.OpenAsync();
     await _respawner.ResetAsync(connection);
+  }
+}
+
+public static class CatalogClientExtensions
+{
+  /// <summary>A client whose requests carry the given roles and user id (see <see cref="TestAuthHandler"/>).</summary>
+  public static HttpClient CreateClientAs(this CatalogApiFactory factory, string roles, Guid? sub = null)
+  {
+    var client = factory.CreateClient();
+    client.DefaultRequestHeaders.Add(TestAuthHandler.RolesHeader, roles);
+    if (sub is not null) client.DefaultRequestHeaders.Add(TestAuthHandler.SubHeader, sub.Value.ToString());
+    return client;
+  }
+
+  public static HttpClient CreateAnonymousClient(this CatalogApiFactory factory)
+  {
+    var client = factory.CreateClient();
+    client.DefaultRequestHeaders.Add(TestAuthHandler.AnonymousHeader, "true");
+    return client;
   }
 }

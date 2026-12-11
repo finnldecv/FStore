@@ -26,4 +26,10 @@ public sealed class HttpContextCurrentUser : ICurrentUser
   }
 
   public bool IsAdmin => Principal?.IsInRole(AuthPolicies.AdminRole) ?? false;
+
+  public bool HasPermission(string permission)
+  {
+    var roles = Principal?.FindAll("role").Select(c => c.Value) ?? [];
+    return RolePermissions.HasPermission(roles, permission);
+  }
 }

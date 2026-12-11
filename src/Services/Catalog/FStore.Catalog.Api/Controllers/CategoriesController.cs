@@ -4,7 +4,9 @@ using FStore.Catalog.Application.Features.Categories.Commands.UpdateCategory;
 using FStore.Catalog.Application.Features.Categories.Queries.GetCategories;
 using FStore.Catalog.Application.Features.Categories.Queries.GetCategoryById;
 using FStore.Catalog.Domain.Entities;
+using FStore.Common.Auth;
 using MediatR;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace FStore.Catalog.Api.Controllers;
@@ -35,6 +37,7 @@ public class CategoriesController : ControllerBase
   }
 
   [HttpPost]
+  [Authorize(Policy = AuthPolicies.AdminOnly)]
   public async Task<IActionResult> Create([FromBody] CreateCategoryCommand command)
   {
     var category = await _mediator.Send(command);
@@ -42,6 +45,7 @@ public class CategoriesController : ControllerBase
   }
 
   [HttpPut("{id:guid}")]
+  [Authorize(Policy = AuthPolicies.AdminOnly)]
   public async Task<IActionResult> Update(Guid id, [FromBody] UpdateCategoryCommand command)
   {
     if (id != command.Id) return BadRequest("Id mismatch");
@@ -50,6 +54,7 @@ public class CategoriesController : ControllerBase
   }
 
   [HttpDelete("{id:guid}")]
+  [Authorize(Policy = AuthPolicies.AdminOnly)]
   public async Task<IActionResult> Delete(Guid id)
   {
     var deleted = await _mediator.Send(new DeleteCategoryCommand(id));

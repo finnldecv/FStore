@@ -54,7 +54,7 @@ public class GetProductsQueryHandler : IRequestHandler<GetProductsQuery, PagedRe
       .Take(request.PageSize)
       .Include(p => p.AdditionalImages)
       .ToListAsync(ct);
-    var items = products.Select(p => p.ToDto()).ToList();
+    var items = products.Select(p => p.ToDto(request.IncludeOwner)).ToList();
 
     return new PagedResult<ProductDto>
     {

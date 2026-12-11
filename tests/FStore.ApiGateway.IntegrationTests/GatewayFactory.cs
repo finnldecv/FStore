@@ -72,10 +72,10 @@ public class GatewayFactory : WebApplicationFactory<Program>
     if (disposing) _backend.StopAsync().GetAwaiter().GetResult();
   }
 
-  public static string CreateToken(string? role = null)
+  public static string CreateToken(params string[] roles)
   {
     var claims = new List<Claim> { new("sub", Guid.NewGuid().ToString()), new("name", "test") };
-    if (role is not null) claims.Add(new Claim("role", role));
+    foreach (var role in roles) claims.Add(new Claim("role", role));
 
     var key = new SymmetricSecurityKey(Convert.FromBase64String(SigningKeyBase64));
     var token = new JwtSecurityToken(

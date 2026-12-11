@@ -77,7 +77,7 @@ public class ProductsControllerTests : IClassFixture<CatalogApiFactory>, IAsyncL
   }
 
   [Fact]
-  public async Task UpdateWithExistingProductReturnsNoContent()
+  public async Task UpdateWithExistingProductReturnsOk()
   {
     var categoryResponse = await _client.PostAsJsonAsync(
         "/api/categories", new CreateCategoryCommand("Electronics"));
@@ -95,7 +95,7 @@ public class ProductsControllerTests : IClassFixture<CatalogApiFactory>, IAsyncL
     var updateResponse = await _client.PutAsJsonAsync(
         $"/api/products/{productId}", updateCommand);
 
-    updateResponse.StatusCode.Should().Be(HttpStatusCode.NoContent);
+    updateResponse.StatusCode.Should().Be(HttpStatusCode.OK);
 
     var getResponse = await _client.GetAsync($"/api/products/{productId}");
     var productGet = await getResponse.Content.ReadFromJsonAsync<ProductDto>();
@@ -185,7 +185,7 @@ public class ProductsControllerTests : IClassFixture<CatalogApiFactory>, IAsyncL
     var put = await _client.PutAsJsonAsync($"/api/products/{created.Id}",
         new UpdateProductCommand(created.Id, "Boot", "X", 100m, 4, categoryId, "https://i.test/0.png", null,
           new[] { "https://i.test/9.png" }));
-    put.StatusCode.Should().Be(HttpStatusCode.NoContent);
+    put.StatusCode.Should().Be(HttpStatusCode.OK);
 
     var after = await _client.GetFromJsonAsync<ProductDto>($"/api/products/{created.Id}");
     after!.SalePrice.Should().BeNull();

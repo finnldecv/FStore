@@ -5,6 +5,7 @@ using FStore.Catalog.Domain.ValueObjects;
 using FStore.Catalog.UnitTests.TestHelpers;
 using FStore.EventBus;
 using FStore.EventBus.Events;
+using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 
 namespace FStore.Catalog.UnitTests.Features.Products;
@@ -16,7 +17,7 @@ public class UpdateProductCommandHandlerTests
   {
     using var db = InMemoryDbContextFactory.Create();
     var eventBus = Substitute.For<IEventBus>();
-    var handler = new UpdateProductCommandHandler(db, eventBus);
+    var handler = new UpdateProductCommandHandler(db, eventBus, FakeCurrentUser.Admin(), NullLogger<UpdateProductCommandHandler>.Instance);
 
     var result = await handler.Handle(new UpdateProductCommand(
       Guid.NewGuid(), "X", "Y", 1m, 1, Guid.NewGuid()
@@ -48,7 +49,7 @@ public class UpdateProductCommandHandlerTests
         db.ChangeTracker.HasChanges().Should().BeTrue();
         return Task.CompletedTask;
       });
-    var handler = new UpdateProductCommandHandler(db, eventBus);
+    var handler = new UpdateProductCommandHandler(db, eventBus, FakeCurrentUser.Admin(), NullLogger<UpdateProductCommandHandler>.Instance);
 
     await handler.Handle(new UpdateProductCommand(
       product.Id, "Laptop", "Gaming", 1500m, 5, product.CategoryId),
@@ -83,7 +84,7 @@ public class UpdateProductCommandHandlerTests
     await db.SaveChangesAsync();
 
     var eventBus = Substitute.For<IEventBus>();
-    var handler = new UpdateProductCommandHandler(db, eventBus);
+    var handler = new UpdateProductCommandHandler(db, eventBus, FakeCurrentUser.Admin(), NullLogger<UpdateProductCommandHandler>.Instance);
 
     await handler.Handle(new UpdateProductCommand(
       product.Id, "Laptop Renamed", "Gaming", 1000m, 5, product.CategoryId),

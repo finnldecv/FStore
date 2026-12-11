@@ -7,4 +7,7 @@ public interface ICurrentUser
   Guid UserId { get; }
 
   bool IsAdmin { get; }
+
+  /// <summary>True when one of the caller's <c>role</c> claims grants <paramref name="permission"/> (see <see cref="RolePermissions"/>).</summary>
+  bool HasPermission(string permission);
 }

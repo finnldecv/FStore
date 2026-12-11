@@ -37,6 +37,49 @@ public class RoutePolicyTests : IClassFixture<GatewayFactory>
     (await SendAsync(HttpMethod.Post, "/catalog/api/products", GatewayFactory.CreateToken("Admin")))
       .Should().Be(HttpStatusCode.OK);
 
+  private const string ProductId = "3f2b8c1e-0000-4000-8000-000000000001";
+
+  [Theory]
+  [InlineData("POST", "/catalog/api/products")]
+  [InlineData("PUT", "/catalog/api/products/" + ProductId)]
+  [InlineData("DELETE", "/catalog/api/products/" + ProductId)]
+  [InlineData("PUT", "/catalog/api/products/" + ProductId + "/owner")]
+  public async Task CatalogProductWrites_AreVendorOrAdmin(string method, string path)
+  {
+    var http = new HttpMethod(method);
+
+    (await SendAsync(http, path)).Should().Be(HttpStatusCode.Unauthorized);
+    (await SendAsync(http, path, GatewayFactory.CreateToken("Customer"))).Should().Be(HttpStatusCode.Forbidden);
+    (await SendAsync(http, path, GatewayFactory.CreateToken())).Should().Be(HttpStatusCode.Forbidden);
+    (await SendAsync(http, path, GatewayFactory.CreateToken("Vendor"))).Should().Be(HttpStatusCode.OK);
+    (await SendAsync(http, path, GatewayFactory.CreateToken("Customer", "Vendor"))).Should().Be(HttpStatusCode.OK);
+    (await SendAsync(http, path, GatewayFactory.CreateToken("Admin"))).Should().Be(HttpStatusCode.OK);
+  }
+
+  [Theory]
+  [InlineData("POST", "/catalog/api/categories")]
+  [InlineData("PUT", "/catalog/api/categories/" + ProductId)]
+  [InlineData("DELETE", "/catalog/api/categories/" + ProductId)]
+  public async Task CatalogCategoryWrites_StayAdminOnly(string method, string path)
+  {
+    var http = new HttpMethod(method);
+
+    (await SendAsync(http, path)).Should().Be(HttpStatusCode.Unauthorized);
+    (await SendAsync(http, path, GatewayFactory.CreateToken("Customer"))).Should().Be(HttpStatusCode.Forbidden);
+    (await SendAsync(http, path, GatewayFactory.CreateToken("Vendor"))).Should().Be(HttpStatusCode.Forbidden);
+    (await SendAsync(http, path, GatewayFactory.CreateToken("Customer", "Vendor"))).Should().Be(HttpStatusCode.Forbidden);
+    (await SendAsync(http, path, GatewayFactory.CreateToken("Admin"))).Should().Be(HttpStatusCode.OK);
+  }
+
+  [Theory]
+  [InlineData("/catalog/api/products")]
+  [InlineData("/catalog/api/products/mine")]
+  [InlineData("/catalog/api/products/" + ProductId)]
+  [InlineData("/catalog/api/categories")]
+  public async Task CatalogReads_StayAnonymousAtTheGateway(string path) =>
+    // The service decides who may call `mine` (401 without a token, 403 for a Customer).
+    (await SendAsync(HttpMethod.Get, path)).Should().Be(HttpStatusCode.OK);
+
   [Theory]
   [InlineData("/basket/api/basket")]
   [InlineData("/order/api/orders/mine")]
