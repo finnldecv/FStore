@@ -161,6 +161,33 @@ Ordered by value; each is its own spec and unit.
 5. **Order emails:** a confirmation email driven by the existing saga events, behind an `IEmailSender` interface.
 6. **Real payment provider:** swap in behind `IPaymentGateway`. Still out of scope until the user decides.
 
+## Phase 8: User and role management
+Today there are two fixed roles (`Customer`, `Admin` in `UserRoles` / `AuthPolicies`), and every admin can do everything. This phase lets an admin manage users, assign roles, and gate admin features by role. Each bullet group is its own spec and unit (Identity, BuildingBlocks, gateway, Catalog/Order, frontend and EF migrations stay separate).
+1. **Roles and permissions model (Identity):**
+   - add a `Vendor` role (`UserRoles.Vendor`, `AuthPolicies.VendorRole`) and seed it with the other roles;
+   - a user can hold several roles; the JWT carries all of them in the `role` claim;
+   - define a small fixed permission set (for example `products.edit`, `orders.manage`, `users.manage`) and map roles to permissions in code. Admin has all, Vendor gets `products.edit` for **their own** products, Customer has none. Custom per-user permission grants are **not** in this phase (decide in the spec if they are needed);
+   - new policies in `AuthPolicies`: `VendorOrAdmin`, plus one per permission, registered through `AddFStoreJwtAuth` so every service and the gateway share them.
+2. **User management API (Identity, `AdminOnly`):**
+   - `GET /api/users` (paged, search by email/name, filter by role), `GET /api/users/{id}`;
+   - `PUT /api/users/{id}/roles` to set roles, and `POST /api/users/{id}/lock` / `unlock` to disable an account;
+   - guard rails: an admin cannot remove their own Admin role or lock themselves, and the last Admin cannot be demoted (throw `ConflictException`);
+   - the acting user is checked against the Identity store, not the token: before applying a role change, lock or unlock (including changes to their own roles), the handler reads the actor's current account and requires it to exist, be unlocked and hold `Admin`; otherwise nothing is written (403, or 401 if locked). The JWT `Admin` claim alone never authorizes these changes, because a demoted admin's token stays valid until it expires;
+   - when roles change or an account is locked, revoke that user's refresh tokens in the same transaction, and order login and refresh against these writes per user (the same exclusive row lock on the user), so a replacement refresh token (`RefreshCommandHandler` and `RotateAsync`, and login) is committed only if the account is not locked or demoted at the commit point, and a committed lock or demotion is never followed by a new token issued from the old state;
+   - the change takes effect when the access token expires: at most `AccessTokenMinutes` plus the validator's 30-second clock skew (`ClockSkew` in `AddFStoreJwtAuth`, left as is).
+3. **Vendor ownership (Catalog):**
+   - add `OwnerId` (the vendor's user ID) to `Product`, with one EF migration in its own unit; existing products stay unowned (Admin-managed);
+   - create sets `OwnerId` from the token's `sub`; update and delete allow Admin, or a Vendor only when `OwnerId` matches (otherwise 403);
+   - vendor list endpoint `GET /api/products/mine`. Product edits by a Vendor do not touch other vendors' products or categories.
+4. **Gateway:** route policies for the user-management routes (`AdminOnly`) and for the catalog write route (`VendorOrAdmin`, with the service enforcing ownership). Service-side checks stay the source of truth, as in Phase 2.
+5. **Admin panel (frontend):**
+   - `/admin/users`: table with search, role filter and pagination; a role editor (checkboxes or multi-select) and lock/unlock, with a confirmation and clear error messages for the guard rails above;
+   - `AdminRoute` keeps `/admin/users` and order management Admin-only; a new `VendorRoute` lets Vendors reach the product pages, which show only their own products;
+   - the header shows admin or vendor links based on the roles in the in-memory token;
+   - follow the spec 08 design tokens; no new colours.
+6. **Becoming a vendor:** an admin assigns the role (no self-service in this phase). A "request vendor access" flow with approval is deferred; record it in `backlog.md`.
+7. **Tests and docs:** unit tests for role assignment and the guard rails, integration tests for vendor ownership (own product 200, other vendor's product 403, Admin 200) and for locked users being unable to refresh, and frontend tests for the users page and route guards. Update `api-reference.md` (new endpoints, roles, permissions), `architecture.md`, `ui-context.md` and `progress-tracker.md`.
+
 ## Critical files
 `src/Gateways/FStore.ApiGateway/{Program.cs,appsettings.json}`, `docker-compose.yml`, `.env.example`,
 `src/BuildingBlocks/FStore.Common/**`, `src/BuildingBlocks/FStore.EventBus/**`,
@@ -177,4 +204,5 @@ Ordered by value; each is its own spec and unit.
 - **Phase 5 — UI upgrade:** `dotnet build`/`dotnet test` and the frontend lint, test and build pass. A product created with an image URL shows its picture, a broken URL shows the placeholder, and a full checkout through the restyled UI still reaches `Paid`. Pages are checked at 360, 768 and 1440px, and the colour grep in spec 08 finds no hard-coded hex.
 - **Phase 6 — launch hardening:** a fresh stack shows seeded products with images; a client-supplied price on `POST /api/orders` is rejected or ignored; the gateway accepts a configured production origin and rejects others; no expired refresh tokens remain after the cleanup job runs; `git grep` still finds no secrets.
 - **Phase 7 — features:** an admin can move a `Paid` order to `Shipped` and `Delivered` and the customer sees the new status; sorting changes the product order; unknown routes show the 404 page; each feature ships with unit tests and the frontend lint, test and build pass.
+- **Phase 8 — roles:** an admin can list users, give a user the `Vendor` role and lock an account; the vendor can create and edit their own products but gets 403 on another vendor's product and on `/admin/users`; a customer can do neither; demoting or locking yourself, or the last Admin, is rejected; a locked or demoted user loses access within one access-token lifetime (plus the 30-second clock skew) and cannot refresh; build, tests, lint and frontend build pass.
 - **Phase 4 — delivery:** verify the CI workflow runs the build, test, lint, and frontend build checks, and that the production compose configuration uses the published images and intended API URL.

@@ -18,7 +18,7 @@
 ## 2. Goal
 
 - An admin can list and search users, set a user's roles, and lock or unlock an account.
-- A role change or a lock takes effect within one access-token lifetime (`Jwt:AccessTokenMinutes`) and ends the user's refresh sessions.
+- A role change or a lock takes effect within one access-token lifetime (`Jwt:AccessTokenMinutes` plus the validator's 30-second `ClockSkew`) and ends the user's refresh sessions.
 - Guard rails keep at least one working Admin at all times.
 
 ### Non-goals
@@ -74,7 +74,7 @@ Gateway:        /identity/api/users/**  -> AdminOnly
 
 ### 4.4 Limits to document
 
-- A removed role or a lock does not invalidate an access token already issued. It expires within `AccessTokenMinutes`. This is accepted and written in `architecture.md`.
+- A removed role or a lock does not invalidate an access token already issued. It expires within `AccessTokenMinutes` plus the 30-second clock skew set in `AddFStoreJwtAuth` (kept as is). This is accepted and written in `architecture.md`.
 
 ## 5. Decisions in this spec
 
