@@ -60,6 +60,7 @@ Gateway:        /identity/api/users/**  -> AdminOnly
 - Lock uses the Identity lockout fields (`LockoutEnabled` plus an open-ended `LockoutEnd`), so no new column is needed. Login and refresh reject a locked user with `UnauthorizedException` (401).
 - After a role change or a lock, revoke every active `RefreshToken` of that user in the same unit of work (the same transaction as the change), so the user can't mint new access tokens.
 - **Login and refresh are serialized with these changes per user.** Role change, lock, **login** and refresh (spec 03) all take the same exclusive row lock on that user's `AspNetUsers` row (`UPDLOCK, HOLDLOCK`) at the start of their transaction. Under that lock, login and refresh re-read the user's lock state and roles, and login inserts its new refresh-token family in the same transaction (so the roles in the issued tokens and the stored family match what was read). A login or refresh therefore either commits before the change takes the lock (the change then revokes its tokens with the others), or waits until the change has committed, then sees the locked user or the new roles and answers 401 (locked) or issues tokens with the new roles. No login or refresh can commit a token family after a role change or lock has committed that reflects the old state. This keeps revocation inside the change's own transaction and adds no extra shared state.
+- **The acting admin is re-checked against the database, not the token.** An access token can be up to `AccessTokenMinutes` stale, so a demoted or locked admin may still hold a token with the `Admin` role. Inside the same locked transaction, every command here (`PUT .../roles`, lock, unlock, including changes to the caller's own roles) first reads the acting user (`sub`) and requires that the account exists, is not locked, and currently holds `Admin`. If not, nothing is written and the answer is 403 (401 if the account is locked or gone). A stale token therefore cannot restore the caller's own `Admin` role or change anyone else's. The same check covers the last-Admin count. The 403 uses the handler-level 403 that spec 15 also needs; if `FStore.Common` has no such exception by then, adding a `ForbiddenException` mapped to 403 is its own small unit before U1.
 - Every change logs the admin's `sub`, the target user id, and the old and new roles or lock state. Emails are not logged.
 
 ### 4.2 Identity API
@@ -113,6 +114,7 @@ None required. Before using this on a real deployment, make sure at least two ad
   - set-roles validates (empty, duplicate and unknown roles give 400) and replaces the set;
   - an admin removing their own `Admin` role, locking themselves, or demoting or locking the last unlocked Admin gives `ConflictException`;
   - a missing user gives `NotFoundException`;
+  - a demoted admin (or a locked one) holding a still-valid token cannot change roles, lock or unlock, including re-granting their own `Admin` role: 403 (401 if locked), and nothing is written;
   - lock and unlock are idempotent;
   - a role change and a lock revoke the user's refresh tokens;
   - a locked user can't log in or refresh (401).

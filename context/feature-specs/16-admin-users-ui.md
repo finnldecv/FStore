@@ -72,6 +72,7 @@ Hooks      features/admin/users/hooks.ts   features/admin/hooks.ts (products by 
 
 ### 4.4 Vendor product views (U4)
 
+- `ownerId` comes from the rules in spec 15 §4.3: `mine` always includes it, and the full list and detail include it only for an Admin's token. A Vendor's own-row check uses `mine`; an anonymous or Customer response has none.
 - The product admin list calls `mine` for a Vendor, and shows an owner column for an Admin (owner id or "Unowned"; resolved to a name from the users list if cheap, otherwise the id).
 - Edit and delete buttons show when the user is an Admin, or a Vendor on a product whose `ownerId` equals their id. A 403 from the server still shows its message.
 - Admin only: an "Assign owner" control on the product page, with a picker of users that have the `Vendor` role (from `useUsers` filtered by role) and a "Clear owner" option.

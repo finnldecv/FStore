@@ -65,11 +65,13 @@ Gateway: catalog write route -> VendorOrAdmin; read route stays anonymous
 
 ### 4.3 Catalog API
 
-- `ProductsController`: create uses `products.create`. Update and delete require authentication, and the handler performs the own-or-any check (a policy cannot know the owner). The new `mine` and `owner` routes are added. `GET` routes stay anonymous. Literal segments (`mine`) are declared before `{id}`.
+- `ProductsController`: create uses `products.create`. Update and delete require authentication, and the handler performs the own-or-any check (a policy cannot know the owner). The new routes are `GET /api/products/mine` (policy `products.create`, so anonymous callers get 401 and Customers 403) and `PUT /api/products/{id}/owner` (`AdminOnly`). Anonymous access is limited to the existing public reads, `GET /api/products` and `GET /api/products/{id}`. The literal segment `mine` is declared before `{id}`.
+- **`ownerId` in `ProductDto`:** the owner id is a user id, so it is not public. `ProductDto.OwnerId` is filled (a) on `GET /api/products/mine` (always the caller's own id), and (b) on the public `GET /api/products` and `GET /api/products/{id}` only when the request carries a valid token whose roles include `products.edit.any` (an Admin); these two reads authenticate optionally and stay anonymous otherwise. For every other caller, including anonymous ones, the field is `null`. This is what spec 16 U4 relies on (the Admin owner column, a Vendor's per-row buttons from `mine`). Tests: anonymous and Customer responses have no owner id, an Admin's list and detail do, and `mine` does.
 
 ### 4.4 Gateway
 
-- The `catalog-write-route` policy changes from `AdminOnly` to `VendorOrAdmin`. The service stays the source of truth, so a Customer is rejected at both places.
+- `VendorOrAdmin` applies only to the **product** write paths (`/catalog/api/products/**`: create, update, delete, owner). **Category write paths stay `AdminOnly`** at the gateway, and a Vendor is rejected there. How the routes are split (separate route entries, ordering) is a design choice for U4. The service stays the source of truth, so a Customer is rejected at both places.
+- In the Catalog service, `CategoriesController` Create, Update and Delete (`POST`, `PUT`, `DELETE`) require the Admin role (`AdminOnly`). Today they have no attribute and rely on the gateway alone, so this is added in U3 (D6 and defence in depth, spec 02 D3). Category reads stay anonymous.
 
 ## 5. Decisions in this spec
 
@@ -117,16 +119,18 @@ Gateway: catalog write route -> VendorOrAdmin; read route stays anonymous
 | Customer: update, delete | 403 | 403 | 403 |
 | No token | 401 | 401 | 401 |
 
-  Also: a Vendor can create (201) and the owner equals their `sub`; a Customer can't create (403); a Vendor can't call the owner route (403); `GET /api/products` stays anonymous.
+  Also: a Vendor can create (201) and the owner equals their `sub`; a Customer can't create (403); a Vendor can't call the owner route (403); `GET /api/products` stays anonymous; `GET /api/products/mine` gives 401 without a token and 403 for a Customer; a Vendor and a Customer get 403 on category create, update and delete (in the service, and at the gateway for the Vendor).
 - **Migration (U1):** existing rows survive with `OwnerId = null`.
 - **Saga (existing harness):** checkout, stock reservation and release scenarios still pass.
 
 **End to end (U5)**
 1. `dotnet build FStore.slnx` and `dotnet test FStore.slnx` pass.
-2. `docker compose up -d --build`: as admin, give a test user `Vendor` and `Customer` (spec 14).
-3. As that vendor, create a product (appears in `mine`), edit it, delete it. Edit a seeded product: 403.
+2. `docker compose up -d --build`. Register a test user (it gets `Customer`) and give it `Vendor` **without spec 14**, directly in the Identity database (roles are seeded by spec 13):
+   `INSERT INTO AspNetUserRoles (UserId, RoleId) SELECT u.Id, r.Id FROM AspNetUsers u CROSS JOIN AspNetRoles r WHERE u.Email = '<test email>' AND r.Name = 'Vendor' AND NOT EXISTS (SELECT 1 FROM AspNetUserRoles x WHERE x.UserId = u.Id AND x.RoleId = r.Id);`
+   Log in again so the token carries both roles. (Once spec 14 is done, an admin can use its API instead.)
+3. As that vendor, create **two** products (both appear in `mine`), edit one, and delete that one. Keep the other for step 5. Edit a seeded product: 403.
 4. As admin, assign a seeded product to the vendor. The vendor can now edit it. Clear the owner: the vendor gets 403 again.
-5. As a customer, check out a vendor's product and reach `Paid`.
+5. As a customer, check out the vendor's remaining product from step 3 (still owned by the vendor) and reach `Paid`.
 6. Call a write endpoint as a customer through the gateway: 403.
 7. `git grep` finds no secrets in the tree.
 
