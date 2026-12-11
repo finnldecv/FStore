@@ -44,6 +44,7 @@ public class ExceptionMiddlewareTests
     [new NotFoundException("Order", 1), 404],
     [new UnauthorizedException("nope"), 401],
     [new ConflictException("dup"), 409],
+    [new ForbiddenException("no"), 403],
     [new AppException("bad"), 400]
   ];
 

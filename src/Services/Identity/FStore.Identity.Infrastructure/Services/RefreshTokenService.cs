@@ -44,7 +44,27 @@ public class RefreshTokenService : IRefreshTokenService
     var hash = Hash(rawToken);
     var now = DateTime.UtcNow;
 
-    await using var transaction = await _db.Database.BeginTransactionAsync(cancellationToken);
+    // Inside the user's session gate the transaction already exists (and holds the user's row lock); the gate commits it.
+    var ownsTransaction = _db.Database.CurrentTransaction is null;
+    var transaction = _db.Database.CurrentTransaction
+      ?? await _db.Database.BeginTransactionAsync(cancellationToken);
+    try
+    {
+      return await RotateCoreAsync(hash, ipAddress, now, ownsTransaction ? transaction : null, cancellationToken);
+    }
+    finally
+    {
+      if (ownsTransaction) await transaction.DisposeAsync();
+    }
+  }
+
+  private async Task<RotationResult> RotateCoreAsync(
+    string hash,
+    string? ipAddress,
+    DateTime now,
+    Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction? transaction,
+    CancellationToken cancellationToken)
+  {
 
     var stored = await _db.RefreshTokens.AsNoTracking().FirstOrDefaultAsync(t => t.TokenHash == hash, cancellationToken);
     if (stored is null)
@@ -81,7 +101,7 @@ public class RefreshTokenService : IRefreshTokenService
       .Where(t => t.Id == stored.Id)
       .ExecuteUpdateAsync(s => s.SetProperty(t => t.ReplacedByTokenId, next.Id), cancellationToken);
 
-    await transaction.CommitAsync(cancellationToken);
+    if (transaction is not null) await transaction.CommitAsync(cancellationToken);
     return new RotationResult(RotationStatus.Rotated, stored.UserId, issued);
   }
 
@@ -101,18 +121,18 @@ public class RefreshTokenService : IRefreshTokenService
   private async Task<RotationResult> RevokeFamilyAsReuseAsync(
     Guid familyId,
     DateTime now,
-    Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction transaction,
+    Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction? transaction,
     CancellationToken cancellationToken)
   {
     await RevokeFamilyAsync(familyId, now, cancellationToken);
-    await transaction.CommitAsync(cancellationToken);
+    if (transaction is not null) await transaction.CommitAsync(cancellationToken);
     return new RotationResult(RotationStatus.Reuse);
   }
 
   private async Task<RotationResult> HandleUsedTokenAsync(
     RefreshToken stored,
     DateTime now,
-    Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction transaction,
+    Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction? transaction,
     CancellationToken cancellationToken)
   {
     if (stored.UsedAt is { } usedAt &&
@@ -120,7 +140,7 @@ public class RefreshTokenService : IRefreshTokenService
         now - usedAt <= ConcurrentRotationWindow &&
         stored.ReplacedByTokenId is not null)
     {
-      await transaction.CommitAsync(cancellationToken);
+      if (transaction is not null) await transaction.CommitAsync(cancellationToken);
       return new RotationResult(RotationStatus.ConcurrentRotation);
     }
 

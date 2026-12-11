@@ -17,6 +17,12 @@ public class IdentityDbContext : IdentityDbContext<ApplicationUser, IdentityRole
   {
     base.OnModelCreating(builder);
 
+    builder.Entity<ApplicationUser>(entity =>
+    {
+      entity.Property(u => u.CreatedAt).HasDefaultValueSql("SYSUTCDATETIME()");
+      entity.HasIndex(u => new { u.CreatedAt, u.Id });
+    });
+
     builder.Entity<RefreshToken>(entity =>
     {
       entity.HasKey(t => t.Id);

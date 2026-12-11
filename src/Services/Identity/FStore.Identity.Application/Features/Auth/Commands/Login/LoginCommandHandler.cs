@@ -13,17 +13,20 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, AuthSession>
   private readonly UserManager<ApplicationUser> _userManager;
   private readonly ITokenService _tokenService;
   private readonly IRefreshTokenService _refreshTokens;
+  private readonly IUserSessionGate _gate;
   private readonly JwtOptions _jwt;
 
   public LoginCommandHandler(
     UserManager<ApplicationUser> userManager,
     ITokenService tokenService,
     IRefreshTokenService refreshTokens,
+    IUserSessionGate gate,
     IOptions<JwtOptions> jwt)
   {
     _userManager = userManager;
     _tokenService = tokenService;
     _refreshTokens = refreshTokens;
+    _gate = gate;
     _jwt = jwt.Value;
   }
 
@@ -36,7 +39,17 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, AuthSession>
       throw new UnauthorizedException("Invalid email or password.");
     }
 
-    var refresh = await _refreshTokens.IssueAsync(user.Id, request.IpAddress, cancellationToken);
-    return await SessionFactory.CreateAsync(user, refresh, _userManager, _tokenService, _jwt);
+    // Under the user's row lock: re-read the lock state and the roles, then store the new token family in the same
+    // transaction, so the tokens and the stored family match what an admin change that committed earlier left behind.
+    return await _gate.RunAsync(user.Id, async ct =>
+    {
+      var current = await _userManager.FindByIdAsync(user.Id);
+      if (current is null || await _userManager.IsLockedOutAsync(current))
+        throw new UnauthorizedException("This account is locked.");
+
+      var prepared = await SessionFactory.PrepareAsync(current, _userManager, _tokenService, _jwt);
+      var refresh = await _refreshTokens.IssueAsync(current.Id, request.IpAddress, ct);
+      return SessionFactory.Complete(prepared, refresh);
+    }, cancellationToken);
   }
 }

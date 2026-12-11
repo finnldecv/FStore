@@ -2,16 +2,30 @@
 
 Every endpoint through the gateway (`http://localhost:5000` in dev). The gateway strips the service prefix, so `GET /catalog/api/products` reaches Catalog's `GET /api/products`. Errors are `application/problem+json` (with `traceId`, and an `error` field the frontend reads). Services also enforce auth themselves; the gateway policy is the first check. Orders are created only by the checkout saga: there is no `POST /api/orders`.
 
-Policies: **anonymous**, **Authenticated** (any valid token), **AdminOnly** (`role` claim `Admin`), **VendorOrAdmin**, **ServiceOnly** and one policy per permission (`products.create`, `products.edit.own`, `products.edit.any`, `products.delete.own`, `products.delete.any`, `orders.manage`, `users.manage`). Roles are `Customer`, `Admin` and `Vendor`; a token carries one `role` claim per role, and a role maps to permissions in `FStore.Common` `RolePermissions` (Admin all, Vendor create/edit-own/delete-own on products, Customer none). No endpoint uses the permission policies yet (specs 14 and 15). The user id always comes from the token (`sub`), never from a body or route.
+Policies: **anonymous**, **Authenticated** (any valid token), **AdminOnly** (`role` claim `Admin`), **VendorOrAdmin**, **ServiceOnly** and one policy per permission (`products.create`, `products.edit.own`, `products.edit.any`, `products.delete.own`, `products.delete.any`, `orders.manage`, `users.manage`). Roles are `Customer`, `Admin` and `Vendor`; a token carries one `role` claim per role, and a role maps to permissions in `FStore.Common` `RolePermissions` (Admin all, Vendor create/edit-own/delete-own on products, Customer none). `users.manage` guards the user-management endpoints below; the product permissions are used from spec 15. The user id always comes from the token (`sub`), never from a body or route.
 
 ## Identity (`/identity/api/auth`, anonymous, rate limited)
 
 | Method and path | Body | Response |
 | --- | --- | --- |
 | `POST /register` | `{email, password, firstName, lastName}` | `200 {userId}`; `400` on invalid data. No role field: nobody self-registers as Admin. |
-| `POST /login` | `{email, password}` | `200 {accessToken, expiresAt, user}` and sets the httpOnly refresh cookie; `401` for any bad login (one generic message). |
-| `POST /refresh` | none (cookie) | `200` same body as login, rotated cookie; `401` when the cookie is missing, expired, revoked or reused. |
+| `POST /login` | `{email, password}` | `200 {accessToken, expiresAt, user}` and sets the httpOnly refresh cookie; `401` for a bad login (one generic message) and for a locked account. |
+| `POST /refresh` | none (cookie) | `200` same body as login, rotated cookie; `401` when the cookie is missing, expired, revoked or reused, or the account is locked or gone. |
 | `POST /logout` | none (cookie) | `204`, cookie deleted, token family revoked. |
+
+## Identity users (`/identity/api/users`, `users.manage`; the gateway route is `AdminOnly`)
+
+Customer and Vendor tokens get `403`, no token `401`. Every change re-checks the acting admin in the database: a demoted admin with a still-valid token gets `403`, a locked or deleted one `401`, and nothing is written. A role change or a lock takes effect on the next login or refresh and ends the user's refresh sessions; an access token already issued works until it expires (`AccessTokenMinutes` plus 30 s).
+
+| Method and path | Body | Response |
+| --- | --- | --- |
+| `GET /?search=&role=&page=1&pageSize=20` | none | `200 PagedResult<UserSummaryDto>` (`items`, `totalCount`, `pageNumber`, `pageSize`, ...), newest first; `pageSize` is capped at 50; `400` for an unknown `role` or `page`/`pageSize` below 1. `search` matches email and name, case-insensitive. |
+| `GET /{id}` | none | `200 UserDto`, or `404`. |
+| `PUT /{id}/roles` | `{roles: ["Vendor","Customer"]}` | `200 UserDto` with the new set (replaces the whole set); `400` for an empty list, duplicates or a role other than `Customer`, `Admin`, `Vendor`; `404`; `409` when you would remove your own `Admin` role or the last unlocked Admin's. |
+| `POST /{id}/lock` | none | `200 UserDto` (`isLocked: true`); repeating it is a no-op. `404`; `409` when you lock yourself or the last unlocked Admin. |
+| `POST /{id}/unlock` | none | `200 UserDto` (`isLocked: false`); repeating it is a no-op. `404`. |
+
+`UserSummaryDto`: `id`, `email`, `displayName`, `roles[]`, `isLocked`, `createdAt`. `UserDto` adds `firstName` and `lastName`.
 
 ## Catalog (`/catalog/api`)
 

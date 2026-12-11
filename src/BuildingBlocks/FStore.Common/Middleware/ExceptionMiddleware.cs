@@ -44,6 +44,7 @@ public class ExceptionMiddleware
     {
       NotFoundException => (StatusCodes.Status404NotFound, "Not Found", ex.Message),
       UnauthorizedException => (StatusCodes.Status401Unauthorized, "Unauthorized", ex.Message),
+      ForbiddenException => (StatusCodes.Status403Forbidden, "Forbidden", ex.Message),
       ConflictException => (StatusCodes.Status409Conflict, "Conflict", ex.Message),
       ServiceUnavailableException => (StatusCodes.Status503ServiceUnavailable, "Service Unavailable", ex.Message),
       ValidationException => (StatusCodes.Status400BadRequest, "Validation Failed", "One or more validation errors occurred."),

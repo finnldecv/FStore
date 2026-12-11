@@ -7,6 +7,7 @@ using FStore.Identity.Application.Services;
 using FStore.Identity.Domain.Entities;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Options;
+using FStore.Identity.UnitTests.Features;
 using NSubstitute;
 
 namespace FStore.Identity.UnitTests.Features.Auth;
@@ -22,7 +23,7 @@ public class RefreshAndLogoutHandlerTests
 
   public RefreshAndLogoutHandlerTests()
   {
-    _handler = new RefreshCommandHandler(_userManager, _tokenService, _refreshTokens, Options.Create(new JwtOptions()));
+    _handler = new RefreshCommandHandler(_userManager, _tokenService, _refreshTokens, new PassThroughSessionGate(), Options.Create(new JwtOptions()));
     _tokenService.GenerateToken(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>(), Arg.Any<IList<string>>()).Returns("new-access");
     _userManager.GetRolesAsync(_user).Returns(new List<string> { "Customer" });
   }

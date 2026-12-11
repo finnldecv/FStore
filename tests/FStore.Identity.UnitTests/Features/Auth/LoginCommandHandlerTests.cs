@@ -5,6 +5,7 @@ using FStore.Identity.Domain.Entities;
 using Microsoft.AspNetCore.Identity;
 using FStore.Common.Auth;
 using Microsoft.Extensions.Options;
+using FStore.Identity.UnitTests.Features;
 using NSubstitute;
 
 namespace FStore.Identity.UnitTests.Features.Auth;
@@ -23,7 +24,7 @@ public class LoginCommandHandlerTests
     );
     _tokenService = Substitute.For<ITokenService>();
     _refreshTokens = Substitute.For<IRefreshTokenService>();
-    _handler = new LoginCommandHandler(_userManager, _tokenService, _refreshTokens, Options.Create(new JwtOptions { AccessTokenMinutes = 15 }));
+    _handler = new LoginCommandHandler(_userManager, _tokenService, _refreshTokens, new PassThroughSessionGate(), Options.Create(new JwtOptions { AccessTokenMinutes = 15 }));
   }
   [Fact]
   public async Task HandleWithValidCredentialsReturnsSession()
@@ -31,6 +32,7 @@ public class LoginCommandHandlerTests
     var user = new ApplicationUser { Id = "u1", Email = "test@test.com", UserName = "test@test.com" };
 
     _userManager.FindByEmailAsync("test@test.com").Returns(user);
+    _userManager.FindByIdAsync("u1").Returns(user);
     _refreshTokens.IssueAsync("u1", "1.2.3.4", Arg.Any<CancellationToken>())
       .Returns(new IssuedRefreshToken("raw-refresh", DateTime.UtcNow.AddDays(7)));
     _userManager.CheckPasswordAsync(user, "Password123!").Returns(true);
@@ -61,6 +63,21 @@ public class LoginCommandHandlerTests
     var act = () => _handler.Handle(new LoginCommand("test@test.com", "WrongPassword"), CancellationToken.None);
 
     await act.Should().ThrowAsync<FStore.Common.Exceptions.UnauthorizedException>().WithMessage("Invalid email or password.");
+    await _refreshTokens.DidNotReceiveWithAnyArgs().IssueAsync(default!, default, default);
+  }
+
+  [Fact]
+  public async Task HandleWithLockedUserIsUnauthorizedAndIssuesNothing()
+  {
+    var user = new ApplicationUser { Id = "u1", Email = "test@test.com", UserName = "test@test.com" };
+    _userManager.FindByEmailAsync("test@test.com").Returns(user);
+    _userManager.FindByIdAsync("u1").Returns(user);
+    _userManager.CheckPasswordAsync(user, "Password123!").Returns(true);
+    _userManager.IsLockedOutAsync(user).Returns(true);
+
+    var act = () => _handler.Handle(new LoginCommand("test@test.com", "Password123!"), CancellationToken.None);
+
+    await act.Should().ThrowAsync<FStore.Common.Exceptions.UnauthorizedException>();
     await _refreshTokens.DidNotReceiveWithAnyArgs().IssueAsync(default!, default, default);
   }
 }

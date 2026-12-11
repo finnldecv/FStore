@@ -53,6 +53,36 @@ public class RoutePolicyTests : IClassFixture<GatewayFactory>
   public async Task Identity_Login_IsAnonymous() =>
     (await SendAsync(HttpMethod.Post, "/identity/api/auth/login")).Should().Be(HttpStatusCode.OK);
 
+  [Theory]
+  [InlineData("GET", "/identity/api/users")]
+  [InlineData("GET", "/identity/api/users?search=bob&page=2")]
+  [InlineData("GET", "/identity/api/users/3f2b8c1e-0000-4000-8000-000000000001")]
+  [InlineData("PUT", "/identity/api/users/3f2b8c1e-0000-4000-8000-000000000001/roles")]
+  [InlineData("POST", "/identity/api/users/3f2b8c1e-0000-4000-8000-000000000001/lock")]
+  [InlineData("POST", "/identity/api/users/3f2b8c1e-0000-4000-8000-000000000001/unlock")]
+  public async Task IdentityUsers_AreAdminOnly(string method, string path)
+  {
+    var http = new HttpMethod(method);
+
+    (await SendAsync(http, path)).Should().Be(HttpStatusCode.Unauthorized);
+    (await SendAsync(http, path, GatewayFactory.CreateToken("Customer"))).Should().Be(HttpStatusCode.Forbidden);
+    (await SendAsync(http, path, GatewayFactory.CreateToken("Vendor"))).Should().Be(HttpStatusCode.Forbidden);
+    (await SendAsync(http, path, GatewayFactory.CreateToken())).Should().Be(HttpStatusCode.Forbidden);
+    (await SendAsync(http, path, GatewayFactory.CreateToken("Admin"))).Should().Be(HttpStatusCode.OK);
+  }
+
+  [Theory]
+  [InlineData("/identity/api/auth/register")]
+  [InlineData("/identity/api/auth/refresh")]
+  [InlineData("/identity/api/auth/logout")]
+  public async Task IdentityAuth_StaysAnonymous(string path) =>
+    (await SendAsync(HttpMethod.Post, path)).Should().Be(HttpStatusCode.OK);
+
+  [Fact]
+  public async Task IdentityUsersLookalikes_AreNotCaughtByTheAdminRoute() =>
+    // Only /api/users is admin-only; a path that merely starts with the same letters stays on the anonymous route.
+    (await SendAsync(HttpMethod.Get, "/identity/api/usersx")).Should().Be(HttpStatusCode.OK);
+
   [Fact]
   public async Task TokenSignedWithAnotherKey_Is401()
   {

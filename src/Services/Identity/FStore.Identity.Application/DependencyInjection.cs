@@ -1,4 +1,6 @@
 using System.Reflection;
+using FStore.Common.Behaviors;
+using FluentValidation;
 using MediatR;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -11,6 +13,8 @@ public static class DependencyInjection
     var assembly = Assembly.GetExecutingAssembly();
 
     services.AddMediatR(assembly);
+    services.AddValidationBehavior();
+    services.AddValidatorsFromAssembly(assembly);
     return services;
   }
 }

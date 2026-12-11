@@ -16,6 +16,8 @@ public static class DependencyInjection
     );
     services.AddScoped<ITokenService, TokenService>();
     services.AddScoped<IRefreshTokenService, RefreshTokenService>();
+    services.AddScoped<IUserSessionGate, UserSessionGate>();
+    services.AddScoped<IUserAdminService, UserAdminService>();
 
     return services;
   }
